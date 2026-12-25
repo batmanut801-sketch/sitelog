@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the SiteLog app icon and the web extension icons (no third-party libraries).
+"""Generates the SiteLog app icon and logo (no third-party libraries).
 
 Design: deep navy vertical gradient with a soft blue glow, a light "log sheet"
 with three rows (red dot = ad, amber dot = tracker, blue dot = redirect) and a
@@ -7,9 +7,8 @@ navy badge with a white chain link on the lower right corner of the sheet.
 PrivacyLens uses indigo with a lens; AdScan uses coral with a radar scope.
 
 Usage:
-  python3 samples/make_icon.py [--assets-dir PATH] [--resources-dir PATH]
-Writes the 1024 px app icon, the 256 px logo, the extension icons (48..512)
-and the toolbar icons (16..38).
+  python3 samples/make_icon.py [--assets-dir PATH] [--logo PATH]
+Writes the 1024 px app icon and the 256 px logo.
 """
 import argparse
 import math
@@ -21,7 +20,6 @@ import zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 DEFAULT_ASSETS = os.path.join(ROOT, "SiteLog", "SiteLog", "Assets.xcassets", "AppIcon.appiconset", "AppIcon.png")
-DEFAULT_RESOURCES = os.path.join(ROOT, "SiteLog", "Extension", "Resources", "images")
 
 
 def clamp(value, low, high):
@@ -221,16 +219,11 @@ def write_png(path, size):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--assets-dir", default=DEFAULT_ASSETS)
-    parser.add_argument("--resources-dir", default=DEFAULT_RESOURCES)
     parser.add_argument("--logo", default=os.path.join(ROOT, "SiteLog", "SiteLog", "Assets.xcassets", "Logo.imageset", "Logo.png"))
     args = parser.parse_args()
 
     write_png(args.assets_dir, 1024)
     write_png(args.logo, 256)
-    for ext_size in (48, 64, 96, 128, 256, 512):
-        write_png(os.path.join(args.resources_dir, "icon-%d.png" % ext_size), ext_size)
-    for bar_size in (16, 19, 32, 38):
-        write_png(os.path.join(args.resources_dir, "toolbar-%d.png" % bar_size), bar_size)
 
 
 if __name__ == "__main__":

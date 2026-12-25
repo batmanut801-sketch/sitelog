@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds SiteLog/Extension/Resources/domains.js, the bundled ad and tracker domain list.
+"""Builds SiteLog/SiteLog/Web/domains.js, the bundled ad and tracker domain list.
 
 Sources:
   1. A hand-picked seed list of the most common ad and tracker domains.
@@ -22,7 +22,7 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-DEFAULT_OUT = os.path.join(ROOT, "SiteLog", "Extension", "Resources", "domains.js")
+DEFAULT_OUT = os.path.join(ROOT, "SiteLog", "SiteLog", "Web", "domains.js")
 
 ADS_URL = "https://raw.githubusercontent.com/blocklistproject/Lists/master/ads.txt"
 TRACKING_URL = "https://raw.githubusercontent.com/blocklistproject/Lists/master/tracking.txt"
@@ -43,7 +43,7 @@ AD_SEEDS = [
     "tpc.googlesyndication.com", "securepubads.g.doubleclick.net", "ib.adnxs.com",
     "ib.adnxs.net", "cdn.taboola.com", "widgets.outbrain.com", "static.criteo.net",
     "ssl.criteo.com", "rtb.adjust.com", "adx.adsrvr.org", "insight.adsrvr.org",
-    "match.adsrvr.org", "sync.smartadserver.com", "ads.yahoo.com",
+    "match.adsrvr.org", "match.adsrvr.org", "sync.smartadserver.com", "ads.yahoo.com",
     "advertising.yahoo.com", "gemini.yahoo.com", "adtech.yahooinc.com", "adserver.yahoo.com",
     "ad.vk.com", "ads.vk.com", "an.yandex.ru", "awaps.yandex.ru", "adfox.ru", "ad.mail.ru",
     "emarketing.rmp.rakuten.com", "adsrv.aws.com", "adsystem.amazon.com", "aax.amazon-adsystem.com",
