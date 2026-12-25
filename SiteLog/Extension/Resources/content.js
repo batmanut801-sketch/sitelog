@@ -3,9 +3,8 @@
  *   - ad and tracker requests (resource timing plus script, image, iframe, link and media elements)
  *     whose host matches the bundled domain list (domains.js)
  *   - redirect and deep links in anchors (redirect wrappers, click trackers, target parameters, app links)
- * The list lives in this script's memory. The popup asks for it and can clear it.
- * A copy of every page with at least one entry is sent to the background script, which saves it
- * to the app's shared storage through the native handler.
+ * The list lives in this script's memory in Safari. The popup asks for it, can clear it,
+ * and can export it as a .txt file.
  */
 (function () {
   "use strict";
@@ -14,15 +13,15 @@
   if (!SL || typeof document === "undefined") return;
 
   var extApi = typeof browser !== "undefined" ? browser : (typeof chrome !== "undefined" ? chrome : null);
-  var MAX_ENTRIES = 300;
+  var MAX_ENTRIES = 400;
   var SCAN_ANCHOR_LIMIT = 2500;
 
   var pageHost = location.hostname || "";
+  var pageSite = SL.siteOf(pageHost);
   var entries = [];
   var seen = new Set();
   var dismissed = new Set();
   var clearTime = 0;
-  var sendTimer = 0;
   var domTimer = 0;
 
   function isTopFrame() {
@@ -44,7 +43,6 @@
     if (seen.has(key) || dismissed.has(key)) return false;
     seen.add(key);
     entries.push({ kind: kind, url: url, destination: destination || "" });
-    scheduleSend();
     return true;
   }
 
@@ -154,28 +152,6 @@
     };
   }
 
-  function scheduleSend() {
-    if (!isTopFrame() || !extApi || !extApi.runtime || !extApi.runtime.sendMessage) return;
-    if (sendTimer) return;
-    sendTimer = setTimeout(sendPage, 1500);
-  }
-
-  function sendPage() {
-    sendTimer = 0;
-    if (!entries.length) return;
-    var page = pageInfo();
-    page.title = String(page.title || "").slice(0, 200);
-    page.entries = entries.map(function (entry) {
-      return { kind: entry.kind, url: entry.url, destination: entry.destination };
-    });
-    try {
-      var result = extApi.runtime.sendMessage({ type: "pageUpdate", page: page });
-      if (result && typeof result.catch === "function") result.catch(function () {});
-    } catch (e) {
-      // The extension was reloaded; the page must be reloaded to reconnect.
-    }
-  }
-
   function scheduleDomScan() {
     if (domTimer) return;
     domTimer = setTimeout(function () {
@@ -191,7 +167,6 @@
       if (!message || typeof message !== "object") return;
       if (message.type === "getState") {
         scan();
-        if (entries.length) scheduleSend();
         sendResponse({
           ok: true,
           page: pageInfo(),
@@ -211,10 +186,6 @@
         try {
           performance.clearResourceTimings();
         } catch (e) {}
-        if (sendTimer) {
-          clearTimeout(sendTimer);
-          sendTimer = 0;
-        }
         sendResponse({ ok: true, page: pageInfo(), entries: [], counts: SL.countEntries([]), limit: MAX_ENTRIES });
         return;
       }
@@ -257,11 +228,6 @@
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "hidden") {
       scan();
-      if (sendTimer) {
-        clearTimeout(sendTimer);
-        sendTimer = 0;
-      }
-      sendPage();
     }
   });
 

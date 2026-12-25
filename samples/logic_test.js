@@ -57,9 +57,19 @@ function checkTruthy(name, value) {
 const manifest = JSON.parse(fs.readFileSync(path.join(resources, "manifest.json"), "utf8"));
 check("manifest_version", manifest.manifest_version, 3);
 check("popup page", manifest.action.default_popup, "popup.html");
-checkTruthy("nativeMessaging permission", manifest.permissions.includes("nativeMessaging"));
+check("no background script", manifest.background, undefined);
+checkTruthy("no nativeMessaging permission", !manifest.permissions.includes("nativeMessaging"));
+checkTruthy("popup exists", fs.existsSync(path.join(resources, manifest.action.default_popup)));
+checkTruthy("popup script exists", fs.existsSync(path.join(resources, "popup.js")));
+checkTruthy("stylesheet exists", fs.existsSync(path.join(resources, "popup.css")));
 for (const file of manifest.content_scripts[0].js) {
   checkTruthy("content script exists: " + file, fs.existsSync(path.join(resources, file)));
+}
+for (const file of Object.values(manifest.icons)) {
+  checkTruthy("icon exists: " + file, fs.existsSync(path.join(resources, file)));
+}
+for (const file of Object.values(manifest.action.default_icon)) {
+  checkTruthy("toolbar icon exists: " + file, fs.existsSync(path.join(resources, file)));
 }
 
 // Domain list. The repo copy holds the seeds; the build expands it to 2,500 ads and 1,500 trackers.
