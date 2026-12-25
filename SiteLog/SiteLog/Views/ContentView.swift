@@ -7,10 +7,18 @@ private struct ExportFile: Identifiable {
 }
 
 struct ContentView: View {
-    @StateObject private var model = BrowserModel()
+    @StateObject private var bookmarks: BookmarkStore
+    @StateObject private var model: BrowserModel
     @State private var showInfo = false
+    @State private var showBookmarks = false
     @State private var exportFile: ExportFile?
     @State private var exportError: String?
+
+    init() {
+        let store = BookmarkStore()
+        _bookmarks = StateObject(wrappedValue: store)
+        _model = StateObject(wrappedValue: BrowserModel(bookmarks: store))
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -21,6 +29,15 @@ struct ContentView: View {
         }
         .background(NavyBackground())
         .tint(Navy.accent)
+        .onChange(of: bookmarks.bookmarks) { _, _ in
+            if model.isHome { model.loadHome() }
+        }
+        .sheet(isPresented: $showBookmarks) {
+            BookmarksSheet(bookmarks: bookmarks) { bookmark in
+                showBookmarks = false
+                model.open(urlString: bookmark.url)
+            }
+        }
         .sheet(isPresented: $showInfo) {
             InfoSheet()
         }
@@ -44,6 +61,25 @@ struct ContentView: View {
                 navButton("house", label: "Home", enabled: true) { model.loadHome() }
                 navButton("arrow.clockwise", label: "Reload", enabled: true) { model.reload() }
                 Spacer(minLength: 0)
+                Button {
+                    toggleBookmark()
+                } label: {
+                    Image(systemName: model.isBookmarked ? "star.fill" : "star")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(model.canBookmark ? Navy.accent : Navy.accent.opacity(0.3))
+                        .frame(width: 32, height: 32)
+                }
+                .disabled(!model.canBookmark)
+                .accessibilityLabel(model.isBookmarked ? "Remove bookmark" : "Bookmark this page")
+                Button {
+                    showBookmarks = true
+                } label: {
+                    Image(systemName: "bookmark")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Navy.accent)
+                        .frame(width: 32, height: 32)
+                }
+                .accessibilityLabel("Bookmarks")
                 Button {
                     showInfo = true
                 } label: {
@@ -96,6 +132,11 @@ struct ContentView: View {
         }
         .disabled(!enabled)
         .accessibilityLabel(label)
+    }
+
+    private func toggleBookmark() {
+        guard model.canBookmark else { return }
+        bookmarks.toggle(url: model.pageURL, title: model.pageTitle)
     }
 
     // MARK: Bottom panel
@@ -279,6 +320,130 @@ private struct EntryRow: View {
     }
 }
 
+/// Saved bookmarks: tap to open, swipe to delete, swipe the other way to rename.
+private struct BookmarksSheet: View {
+    @ObservedObject var bookmarks: BookmarkStore
+    let onOpen: (Bookmark) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var renameTarget: Bookmark?
+    @State private var renameText = ""
+    @State private var showDeleteAll = false
+
+    var body: some View {
+        ZStack {
+            NavyBackground()
+            VStack(spacing: 0) {
+                header
+                if bookmarks.bookmarks.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("No bookmarks yet.")
+                            .font(.headline)
+                            .foregroundStyle(Navy.text)
+                        Text("Open a page and tap the star to save it here.")
+                            .font(.footnote)
+                            .foregroundStyle(Navy.muted)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                } else {
+                    List {
+                        ForEach(bookmarks.bookmarks) { item in
+                            Button {
+                                onOpen(item)
+                            } label: {
+                                row(item)
+                            }
+                            .buttonStyle(.plain)
+                            .listRowBackground(Navy.card)
+                            .listRowSeparatorTint(Navy.line)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button(role: .destructive) {
+                                    bookmarks.remove(id: item.id)
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                            }
+                            .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                                Button {
+                                    renameTarget = item
+                                    renameText = item.title
+                                } label: {
+                                    Label("Rename", systemImage: "pencil")
+                                }
+                                .tint(Navy.accent)
+                            }
+                        }
+                    }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .confirmationDialog("Delete all bookmarks?", isPresented: $showDeleteAll, titleVisibility: .visible) {
+            Button("Delete All", role: .destructive) { bookmarks.removeAll() }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("Rename bookmark", isPresented: Binding(get: { renameTarget != nil }, set: { if !$0 { renameTarget = nil } })) {
+            TextField("Title", text: $renameText)
+            Button("Save") {
+                if let target = renameTarget {
+                    bookmarks.rename(id: target.id, title: renameText)
+                }
+                renameTarget = nil
+            }
+            Button("Cancel", role: .cancel) { renameTarget = nil }
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Text("Bookmarks")
+                .font(.title2.bold())
+                .foregroundStyle(Navy.text)
+            Spacer(minLength: 0)
+            if !bookmarks.bookmarks.isEmpty {
+                Button("Delete All", role: .destructive) {
+                    showDeleteAll = true
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Navy.ad)
+                .accessibilityLabel("Delete all bookmarks")
+            }
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Navy.accent)
+                    .frame(width: 32, height: 32)
+                    .background(Navy.card, in: Circle())
+            }
+            .accessibilityLabel("Close")
+        }
+        .padding(16)
+    }
+
+    private func row(_ item: Bookmark) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(item.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Navy.text)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(item.url)
+                .font(.caption)
+                .foregroundStyle(Navy.muted)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+    }
+}
+
 /// Info and support sheet with the Venmo line.
 struct InfoSheet: View {
     @Environment(\.dismiss) private var dismiss
@@ -310,7 +475,8 @@ struct InfoSheet: View {
                             bullet("While you browse, it lists third-party ad and tracker requests, redirect links on the page, and app links.")
                             bullet("Each row shows the kind, the full URL, and the domain or destination it points to.")
                             bullet("Clear empties the list for the current page. Export .txt opens the share sheet: choose Save to Files.")
-                            bullet("The list is kept only on this iPhone for the open page. No account, no cloud, no analytics.")
+                            bullet("The star saves the open page. The bookmarks button opens your saved pages: tap one to open it, swipe left to delete it, or swipe right to rename it.")
+                            bullet("Bookmarks are saved in a small JSON file in the app's Documents folder (sitelog-bookmarks.json), visible in Files under SiteLog. The log list is kept only for the open page. No account, no cloud, no analytics.")
                         }
                     }
                     Card {
