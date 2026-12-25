@@ -71,17 +71,28 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             AD_HOC_CODE_SIGNING_ALLOWED=NO \
-            archive 2>&1 | tee xcodebuild.log | tail -140
+            archive 2>&1 | tee xcodebuild.log | tail -400
 
       - name: Show build result
         if: always()
         working-directory: SiteLog
         run: |
           grep -n -E "error:|fatal error:|BUILD FAILED|ARCHIVE FAILED|ARCHIVE SUCCEEDED" xcodebuild.log | head -160 || echo "no matching lines"
+          echo "Extension target steps:"
+          grep -n "target 'SiteLogExtension'" xcodebuild.log | head -60 || true
           grep -E "error:" xcodebuild.log | head -40 | while IFS= read -r line; do
             clean=$(printf '%s' "$line" | tr -d '\r' | cut -c1-900)
             echo "::error::${clean}"
           done
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SiteLog-build-log
+          path: SiteLog/xcodebuild.log
+          if-no-files-found: ignore
+          retention-days: 3
 
       - name: Package unsigned IPA
         run: |
