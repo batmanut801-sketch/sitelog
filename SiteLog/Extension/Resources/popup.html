@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SiteLog</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="wrap">
+    <header class="top">
+      <img class="logo" src="images/icon-64.png" alt="">
+      <div class="titles">
+        <h1>SiteLog</h1>
+        <p id="page-host" class="host">Scanning this page...</p>
+      </div>
+      <button id="rescan" class="icon-btn" type="button" title="Scan again" aria-label="Scan again">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path d="M19 12a7 7 0 1 1-2.05-4.95" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M19 4.5v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </header>
+
+    <section class="counts" aria-label="Entry counts">
+      <div class="count ad"><span id="count-ad">0</span><small>Ads</small></div>
+      <div class="count tracker"><span id="count-tracker">0</span><small>Trackers</small></div>
+      <div class="count redirect"><span id="count-redirect">0</span><small>Redirects</small></div>
+      <div class="count total"><span id="count-total">0</span><small>Total</small></div>
+    </section>
+
+    <section class="actions">
+      <button id="clear" class="btn ghost" type="button" disabled>Clear</button>
+      <button id="export" class="btn primary" type="button" disabled>Export .txt</button>
+    </section>
+
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+
+    <section id="list" class="list" aria-label="Entries for this page"></section>
+
+    <section id="empty" class="empty" hidden>
+      <p id="empty-title" class="empty-title">No entries yet</p>
+      <p id="empty-text" class="empty-text">SiteLog lists ad and tracker requests and redirect links on normal websites. Reload the page, then tap Scan again.</p>
+    </section>
+
+    <footer class="foot">
+      <span id="page-label" class="page-label"></span>
+    </footer>
+  </main>
+
+  <script src="domains.js"></script>
+  <script src="logic.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
