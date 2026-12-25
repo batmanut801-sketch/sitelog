@@ -1,100 +1,346 @@
 import SwiftUI
+import UIKit
+
+private struct ExportFile: Identifiable {
+    let id = UUID()
+    let url: URL
+}
 
 struct ContentView: View {
+    @StateObject private var model = BrowserModel()
+    @State private var showInfo = false
+    @State private var exportFile: ExportFile?
+    @State private var exportError: String?
+
     var body: some View {
-        NavigationStack {
-            ZStack {
-                NavyBackground()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        header
-                        enableCard
-                        logNoteCard
-                        howItWorksCard
-                        supportCard
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .padding(.bottom, 28)
-                }
-            }
-            .toolbar(.hidden, for: .navigationBar)
+        VStack(spacing: 0) {
+            topBar
+            BrowserView(model: model)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            panel
         }
+        .background(NavyBackground())
         .tint(Navy.accent)
-    }
-
-    private var header: some View {
-        HStack(spacing: 12) {
-            Image("Logo")
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 54, height: 54)
-                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .strokeBorder(Navy.line, lineWidth: 1)
-                )
-            VStack(alignment: .leading, spacing: 2) {
-                Text("SiteLog")
-                    .font(.title.bold())
-                    .foregroundStyle(Navy.text)
-                Text("Ads, trackers and redirect links in Safari")
-                    .font(.footnote)
-                    .foregroundStyle(Navy.muted)
-            }
-            Spacer(minLength: 0)
+        .sheet(isPresented: $showInfo) {
+            InfoSheet()
         }
-        .padding(.top, 4)
+        .sheet(item: $exportFile) { file in
+            ShareSheet(items: [file.url])
+        }
+        .alert("Could not export", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
+            Button("OK", role: .cancel) { exportError = nil }
+        } message: {
+            Text(exportError ?? "")
+        }
     }
 
-    private var enableCard: some View {
-        Card {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 8) {
-                    Image(systemName: "safari")
+    // MARK: Top bar
+
+    private var topBar: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                navButton("chevron.left", label: "Back", enabled: model.canGoBack) { model.goBack() }
+                navButton("chevron.right", label: "Forward", enabled: model.canGoForward) { model.goForward() }
+                navButton("house", label: "Home", enabled: true) { model.loadHome() }
+                navButton("arrow.clockwise", label: "Reload", enabled: true) { model.reload() }
+                Spacer(minLength: 0)
+                Button {
+                    showInfo = true
+                } label: {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(Navy.accent)
-                    Text("Turn on SiteLog in Safari")
-                        .font(.headline)
-                        .foregroundStyle(Navy.text)
+                        .frame(width: 32, height: 32)
                 }
-                StepRow(number: 1, text: "Open Settings, then Safari, then Extensions, then SiteLog.")
-                StepRow(number: 2, text: "Turn SiteLog on, then allow it for All Websites.")
-                StepRow(number: 3, text: "Open a website in Safari. Tap the SiteLog button in the toolbar menu to see the list for that page.")
-                Text("SiteLog only lists what a page requests and links to. It does not block ads.")
-                    .font(.footnote)
-                    .foregroundStyle(Navy.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel("Info and support")
             }
-        }
-    }
 
-    private var logNoteCard: some View {
-        Card {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("The log lives in Safari. Open the SiteLog popup to export it.")
-                    .font(.subheadline.weight(.semibold))
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Navy.muted)
+                TextField("Search or type a web address", text: $model.addressText)
+                    .font(.subheadline)
                     .foregroundStyle(Navy.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("SiteLog keeps the list for the current page in Safari. This app does not store a log.")
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled(true)
+                    .keyboardType(.webSearch)
+                    .submitLabel(.go)
+                    .onSubmit { model.submitAddress() }
+                if model.isLoading {
+                    ProgressView()
+                        .scaleEffect(0.7)
+                        .tint(Navy.accent)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Navy.line, lineWidth: 1)
+            )
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 6)
+        .padding(.bottom, 8)
+        .background(Navy.top.opacity(0.92))
+    }
+
+    private func navButton(_ systemName: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(enabled ? Navy.accent : Navy.accent.opacity(0.3))
+                .frame(width: 32, height: 32)
+        }
+        .disabled(!enabled)
+        .accessibilityLabel(label)
+    }
+
+    // MARK: Bottom panel
+
+    private var panel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    countChip("Total", model.counts.total, color: Navy.accent)
+                    countChip("Ads", model.counts.ad, color: Navy.ad)
+                    countChip("Trackers", model.counts.tracker, color: Navy.tracker)
+                    countChip("Redirects", model.counts.redirect, color: Navy.redirect)
+                    countChip("Deep links", model.counts.deeplink, color: Navy.deeplink)
+                }
+            }
+
+            HStack(spacing: 10) {
+                Button {
+                    model.clear()
+                } label: {
+                    Label("Clear", systemImage: "trash")
+                        .font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color.white.opacity(0.08), in: Capsule())
+                        .overlay(Capsule().strokeBorder(Navy.line, lineWidth: 1))
+                        .foregroundStyle(model.entries.isEmpty ? Navy.muted : Navy.text)
+                }
+                .disabled(model.entries.isEmpty)
+                .accessibilityLabel("Clear the list")
+
+                Button {
+                    exportLog()
+                } label: {
+                    Label("Export .txt", systemImage: "square.and.arrow.up")
+                        .font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Navy.accent.opacity(0.2), in: Capsule())
+                        .foregroundStyle(Navy.accent)
+                }
+                .accessibilityLabel("Export as text file")
+
+                Spacer(minLength: 0)
+
+                if !model.pageURL.isEmpty, let host = URL(string: model.pageURL)?.host {
+                    Text(host)
+                        .font(.caption)
+                        .foregroundStyle(Navy.muted)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+
+            if model.entries.isEmpty {
+                Text("No ads, trackers, redirect links or app links on this page yet. SiteLog lists what a page requests and links to. It does not block ads.")
                     .font(.footnote)
                     .foregroundStyle(Navy.muted)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 6)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        ForEach(model.entries) { entry in
+                            EntryRow(entry: entry)
+                        }
+                    }
+                    .padding(.bottom, 4)
+                }
+                .frame(maxHeight: 250)
             }
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 12)
+        .padding(.bottom, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            Color(red: 0.043, green: 0.114, blue: 0.227)
+                .overlay(alignment: .top) { Rectangle().fill(Navy.line).frame(height: 1) }
+        )
+    }
+
+    private func countChip(_ title: String, _ value: Int, color: Color) -> some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(color)
+                .frame(width: 7, height: 7)
+            Text(title)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Navy.muted)
+            Text("\(value)")
+                .font(.caption.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(Navy.text)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(Navy.card, in: Capsule())
+        .overlay(Capsule().strokeBorder(Navy.line, lineWidth: 1))
+    }
+
+    // MARK: Export
+
+    private func exportLog() {
+        let text = model.exportText()
+        let name = SiteLogExport.filename(host: SiteLogExport.host(of: model.pageURL))
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        do {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            exportFile = ExportFile(url: url)
+        } catch {
+            exportError = error.localizedDescription
+        }
+    }
+}
+
+private struct EntryRow: View {
+    let entry: LogEntry
+
+    private var label: String {
+        switch entry.kind {
+        case BrowserModel.Kind.ad: return "Ad"
+        case BrowserModel.Kind.tracker: return "Tracker"
+        case BrowserModel.Kind.redirect: return "Redirect"
+        case BrowserModel.Kind.deeplink: return "Deep link"
+        default: return entry.kind
         }
     }
 
-    private var howItWorksCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "How it works")
-            Card {
-                VStack(alignment: .leading, spacing: 10) {
-                    bullet("SiteLog runs as a Safari extension. It reads the page you are viewing.")
-                    bullet("It lists ad and tracker requests, and redirect and app links on that page.")
-                    bullet("Tap SiteLog in Safari to see counts and the list for that page. Tap Clear to empty the list for that page.")
-                    bullet("Tap Export .txt to open the share sheet. Choose Save to Files to keep the .txt file.")
+    private var badgeColor: Color {
+        switch entry.kind {
+        case BrowserModel.Kind.ad: return Navy.ad
+        case BrowserModel.Kind.tracker: return Navy.tracker
+        case BrowserModel.Kind.redirect: return Navy.redirect
+        case BrowserModel.Kind.deeplink: return Navy.deeplink
+        default: return Navy.accent
+        }
+    }
+
+    private var targetLabel: String {
+        switch entry.kind {
+        case BrowserModel.Kind.ad, BrowserModel.Kind.tracker: return "Domain"
+        case BrowserModel.Kind.deeplink: return "Opens"
+        default: return "Goes to"
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(label)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(badgeColor)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(badgeColor.opacity(0.18), in: Capsule())
+                Spacer(minLength: 0)
+            }
+            Text(entry.url)
+                .font(.system(size: 12, design: .monospaced))
+                .foregroundStyle(Navy.text.opacity(0.95))
+                .lineLimit(3)
+                .truncationMode(.middle)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text("\(targetLabel): \(entry.destination)")
+                .font(.caption)
+                .foregroundStyle(Navy.muted)
+                .lineLimit(2)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Navy.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Navy.line, lineWidth: 1)
+        )
+    }
+}
+
+/// Info and support sheet with the Venmo line.
+struct InfoSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ZStack {
+            NavyBackground()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack {
+                        Text("About SiteLog")
+                            .font(.title2.bold())
+                            .foregroundStyle(Navy.text)
+                        Spacer()
+                        Button {
+                            dismiss()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(Navy.accent)
+                                .frame(width: 32, height: 32)
+                                .background(Navy.card, in: Circle())
+                        }
+                        .accessibilityLabel("Close")
+                    }
+                    Card {
+                        VStack(alignment: .leading, spacing: 10) {
+                            bullet("SiteLog has its own small browser. Type a web address or a search word at the top.")
+                            bullet("While you browse, it lists third-party ad and tracker requests, redirect links on the page, and app links.")
+                            bullet("Each row shows the kind, the full URL, and the domain or destination it points to.")
+                            bullet("Clear empties the list for the current page. Export .txt opens the share sheet: choose Save to Files.")
+                            bullet("The list is kept only on this iPhone for the open page. No account, no cloud, no analytics.")
+                        }
+                    }
+                    Card {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Support")
+                                .font(.headline)
+                                .foregroundStyle(Navy.text)
+                            (Text("I'm here helping the community and would appreciate your help. Venmo me at ")
+                                .foregroundStyle(Navy.text.opacity(0.92))
+                                + Text("https://venmo.com/u/Frank-Contreras-80")
+                                .foregroundStyle(Navy.accent))
+                                .font(.footnote)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if let venmo = URL(string: "https://venmo.com/u/Frank-Contreras-80") {
+                                Link(destination: venmo) {
+                                    Label("Open Venmo", systemImage: "arrow.up.right")
+                                        .font(.footnote.weight(.semibold))
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 7)
+                                        .background(Navy.accent.opacity(0.16), in: Capsule())
+                                        .foregroundStyle(Navy.accent)
+                                }
+                            }
+                        }
+                    }
                 }
+                .padding(16)
             }
         }
+        .preferredColorScheme(.dark)
     }
 
     private func bullet(_ text: String) -> some View {
@@ -110,30 +356,15 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
+}
 
-    private var supportCard: some View {
-        Card {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Support")
-                    .font(.headline)
-                    .foregroundStyle(Navy.text)
-                (Text("I'm here helping the community and would appreciate your help. Venmo me at ")
-                    .foregroundStyle(Navy.text.opacity(0.92))
-                    + Text("https://venmo.com/u/Frank-Contreras-80")
-                    .foregroundStyle(Navy.accent))
-                    .font(.footnote)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let venmo = URL(string: "https://venmo.com/u/Frank-Contreras-80") {
-                    Link(destination: venmo) {
-                        Label("Open Venmo", systemImage: "arrow.up.right")
-                            .font(.footnote.weight(.semibold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(Navy.accent.opacity(0.16), in: Capsule())
-                            .foregroundStyle(Navy.accent)
-                    }
-                }
-            }
-        }
+/// UIKit share sheet for the exported .txt file (Save to Files).
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
     }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }

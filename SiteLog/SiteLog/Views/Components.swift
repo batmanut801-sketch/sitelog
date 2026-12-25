@@ -9,6 +9,10 @@ enum Navy {
     static let text = Color(red: 0.949, green: 0.969, blue: 1.0)
     static let muted = Color(red: 0.886, green: 0.933, blue: 1.0).opacity(0.68)
     static let accent = Color(red: 0.361, green: 0.784, blue: 1.0)
+    static let ad = Color(red: 0.937, green: 0.322, blue: 0.278)
+    static let tracker = Color(red: 0.961, green: 0.639, blue: 0.122)
+    static let redirect = Color(red: 0.180, green: 0.580, blue: 0.910)
+    static let deeplink = Color(red: 0.490, green: 0.850, blue: 0.620)
 }
 
 struct NavyBackground: View {
@@ -36,46 +40,5 @@ struct Card<Content: View>: View {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .strokeBorder(Navy.line, lineWidth: 1)
             )
-    }
-}
-
-struct SectionTitle: View {
-    let title: String
-    var subtitle: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title)
-                .font(.title3.bold())
-                .foregroundStyle(Navy.text)
-            if let subtitle {
-                Text(subtitle)
-                    .font(.footnote)
-                    .foregroundStyle(Navy.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-struct StepRow: View {
-    let number: Int
-    let text: String
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text("\(number)")
-                .font(.footnote.weight(.bold))
-                .monospacedDigit()
-                .frame(width: 24, height: 24)
-                .background(Navy.accent.opacity(0.2), in: Circle())
-                .foregroundStyle(Navy.accent)
-            Text(text)
-                .font(.subheadline)
-                .foregroundStyle(Navy.text.opacity(0.92))
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
     }
 }
