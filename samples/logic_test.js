@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Checks the SiteLog extension logic in Node without a browser.
+/* Checks the SiteLog browser logic in Node without a browser.
  * Run: node samples/logic_test.js
  */
 "use strict";
@@ -9,7 +9,7 @@ const path = require("path");
 const vm = require("vm");
 
 const root = path.join(__dirname, "..");
-const resources = path.join(root, "SiteLog", "Extension", "Resources");
+const resources = path.join(root, "SiteLog", "SiteLog", "Web");
 
 const sandbox = {
   URL,
@@ -53,24 +53,15 @@ function checkTruthy(name, value) {
   }
 }
 
-// Manifest and files.
-const manifest = JSON.parse(fs.readFileSync(path.join(resources, "manifest.json"), "utf8"));
-check("manifest_version", manifest.manifest_version, 3);
-check("popup page", manifest.action.default_popup, "popup.html");
-check("no background script", manifest.background, undefined);
-checkTruthy("no nativeMessaging permission", !manifest.permissions.includes("nativeMessaging"));
-checkTruthy("popup exists", fs.existsSync(path.join(resources, manifest.action.default_popup)));
-checkTruthy("popup script exists", fs.existsSync(path.join(resources, "popup.js")));
-checkTruthy("stylesheet exists", fs.existsSync(path.join(resources, "popup.css")));
-for (const file of manifest.content_scripts[0].js) {
-  checkTruthy("content script exists: " + file, fs.existsSync(path.join(resources, file)));
+// Web resources shipped in the app bundle.
+for (const file of ["domains.js", "logic.js", "capture.js"]) {
+  checkTruthy("web resource exists: " + file, fs.existsSync(path.join(resources, file)));
 }
-for (const file of Object.values(manifest.icons)) {
-  checkTruthy("icon exists: " + file, fs.existsSync(path.join(resources, file)));
-}
-for (const file of Object.values(manifest.action.default_icon)) {
-  checkTruthy("toolbar icon exists: " + file, fs.existsSync(path.join(resources, file)));
-}
+checkTruthy("no Safari extension manifest", !fs.existsSync(path.join(resources, "manifest.json")));
+const captureSource = fs.readFileSync(path.join(resources, "capture.js"), "utf8");
+checkTruthy("capture script posts to the app", captureSource.includes("messageHandlers.sitelog"));
+checkTruthy("capture script watches resource timing", captureSource.includes("getEntriesByType"));
+checkTruthy("capture script reads anchors", captureSource.includes("extractRedirect"));
 
 // Domain list. The repo copy holds the seeds; the build expands it to 2,500 ads and 1,500 trackers.
 checkTruthy("ad domains present (" + SL.AD_COUNT() + ")", SL.AD_COUNT() >= 90);
@@ -145,18 +136,24 @@ const entries = [
   { kind: "tracker", url: "https://www.google-analytics.com/g/collect?v=2", destination: "www.google-analytics.com" },
   { kind: "redirect", url: "https://www.google.com/url?q=https://example.org/", destination: "https://example.org/" }
 ];
-check("counts", SL.countEntries(entries), { ad: 1, tracker: 1, redirect: 1, total: 3 });
+check("counts", SL.countEntries(entries), { ad: 1, tracker: 1, redirect: 1, deeplink: 0, total: 3 });
 const txt = SL.formatTxt({ url: "https://news.example.com/story", title: "Story", host: "news.example.com" }, entries, new Date("2026-12-25T13:00:00Z"));
 const lines = txt.trimEnd().split("\n");
 check("txt header starts with export comment", lines[0], "# SiteLog export");
 check("txt page line", lines[1], "# Page: https://news.example.com/story");
 checkTruthy("txt exported line", lines.includes("# Exported: 2026-12-25T13:00:00.000Z"));
-check("txt entry count line", lines.indexOf("# Entries: 3 (ads 1, trackers 1, redirects 1)") > 0, true);
+check("txt entry count line", lines.indexOf("# Entries: 3 (ads 1, trackers 1, redirects 1, deep links 0)") > 0, true);
 const entryLines = lines.filter((l) => !l.startsWith("#") && l.length > 0);
 check("txt has one line per entry", entryLines.length, 3);
 check("txt ad line", entryLines[0], "ad\thttps://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js\tpagead2.googlesyndication.com");
 check("txt redirect line", entryLines[2], "redirect\thttps://www.google.com/url?q=https://example.org/\thttps://example.org/");
 check("txt file name", SL.exportFilename("news.example.com", new Date("2026-12-25T13:00:00Z")), "sitelog-news.example.com-20261225-130000.txt");
+const withDeep = entries.concat([{ kind: "deeplink", url: "fb://profile/12345", destination: "fb://profile/12345" }]);
+check("counts with deep link", SL.countEntries(withDeep), { ad: 1, tracker: 1, redirect: 1, deeplink: 1, total: 4 });
+const txtDeep = SL.formatTxt({ url: "https://news.example.com/story", title: "Story", host: "news.example.com" }, withDeep, new Date("2026-12-25T13:00:00Z"));
+checkTruthy("deep link count line", txtDeep.includes("# Entries: 4 (ads 1, trackers 1, redirects 1, deep links 1)"));
+checkTruthy("deep link entry line", txtDeep.includes("deeplink\tfb://profile/12345\tfb://profile/12345"));
+check("deep link scheme", SL.deepLinkScheme("fb://profile/12345"), "fb");
 
 console.log(passed + " checks passed, " + failed + " failed");
 process.exit(failed ? 1 : 0);
