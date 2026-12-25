@@ -53,15 +53,24 @@ jobs:
           assert pbx.count('PRODUCT_BUNDLE_IDENTIFIER = com.frankie.sitelog;') == 2, 'bundle id must be com.frankie.sitelog'
           assert plist.get('UIFileSharingEnabled') is True, 'Documents folder must be visible in Files'
           assert plist.get('LSSupportsOpeningDocumentsInPlace') is True
-          assert 'MARKETING_VERSION = 1.2.0;' in pbx
-          assert 'CURRENT_PROJECT_VERSION = 4;' in pbx
+          assert 'MARKETING_VERSION = 1.3.0;' in pbx
+          assert 'CURRENT_PROJECT_VERSION = 5;' in pbx
           assert 'F1000000000000000000000E /* Web */' in pbx
           assert 'F1000000000000000000000A /* BookmarkStore.swift */' in pbx
           bookmark = open('SiteLog/SiteLog/Browser/BookmarkStore.swift').read()
           assert 'sitelog-bookmarks.json' in bookmark, 'bookmarks file name missing'
           assert 'documentDirectory' in bookmark, 'bookmarks must save in Documents'
           assert 'NSUbiquitous' not in bookmark and 'CloudKit' not in bookmark, 'no iCloud'
-          print('project ok: one app target, no extension, no entitlements, bookmarks file')
+          model = open('SiteLog/SiteLog/Browser/BrowserModel.swift').read()
+          view = open('SiteLog/SiteLog/Browser/BrowserView.swift').read()
+          capture = open('SiteLog/SiteLog/Web/capture.js').read()
+          assert 'func resetPage' not in model, 'the log must not reset on page load'
+          assert 'model.resetPage' not in view, 'the log must not reset on page load'
+          assert 'model.clear()' not in view, 'only Clear and Home empty the log'
+          assert 'resetPage' not in capture and 'type: "reset"' not in capture, 'capture script must not reset the list'
+          assert 'beginPage' in model and 'beginPage' in view, 'page load must only note the new page'
+          assert 'site: String' in model, 'entries must carry the site host'
+          print('project ok: one app target, no extension, no entitlements, bookmarks file, session log')
           PY
 
       - name: Generate app icon
@@ -86,8 +95,8 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath build/SiteLog.xcarchive \
             -derivedDataPath build/DerivedData \
-            MARKETING_VERSION="1.2.0" \
-            CURRENT_PROJECT_VERSION="4" \
+            MARKETING_VERSION="1.3.0" \
+            CURRENT_PROJECT_VERSION="5" \
             ARCHS="arm64" \
             ONLY_ACTIVE_ARCH=NO \
             TARGETED_DEVICE_FAMILY="1" \
@@ -180,8 +189,8 @@ jobs:
           # Bookmarks file name is in the binary.
           strings "$APP/SiteLog" | grep -q "sitelog-bookmarks.json" || { echo "Bookmarks file name is not in the app binary"; exit 1; }
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep -qx "com.frankie.sitelog" || { echo "Bundle id is not com.frankie.sitelog"; exit 1; }
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist" | grep -qx "4" || { echo "Build number is not 4"; exit 1; }
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist" | grep -qx "1.2.0" || { echo "Version is not 1.2.0"; exit 1; }
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist" | grep -qx "5" || { echo "Build number is not 5"; exit 1; }
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist" | grep -qx "1.3.0" || { echo "Version is not 1.3.0"; exit 1; }
           /usr/libexec/PlistBuddy -c 'Print :UIFileSharingEnabled' "$APP/Info.plist" | grep -qx "true" || { echo "UIFileSharingEnabled is not true"; exit 1; }
           /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist" | grep -qx "17.0" || { echo "Minimum OS is not 17.0"; exit 1; }
           /usr/libexec/PlistBuddy -c 'Print :CFBundlePackageType' "$APP/Info.plist" | grep -qx "APPL" || { echo "Package type is not APPL"; exit 1; }
@@ -196,16 +205,16 @@ jobs:
           path: SiteLog.ipa
           if-no-files-found: error
 
-      - name: Publish release ipa-4
+      - name: Publish release ipa-5
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          NOTES="Unsigned SiteLog IPA for iOS 17+ (arm64) from run ${{ github.run_id }}. SiteLog is a single SwiftUI app with a small built-in browser (WKWebView). Version 1.2.0 (build 4). Bundle id com.frankie.sitelog. One app target, no extension, no App Group and no entitlements, so it signs with a normal certificate. While you browse, the app lists third-party ad and tracker requests, redirect links on the page, and app deep links for the current page, with Clear and Export .txt via the share sheet (Save to Files). New in this build: bookmarks. The star button saves or removes the open page, the bookmarks button opens the saved list (tap to open, swipe to delete, swipe the other way to rename, Delete All), the start page shows saved bookmarks, and bookmarks are saved in Documents/sitelog-bookmarks.json (visible in Files under SiteLog). Sign it yourself with your own certificate."
-          if gh release view ipa-4 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload ipa-4 SiteLog.ipa --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit ipa-4 --repo "$GITHUB_REPOSITORY" --title "ipa-4" --notes "$NOTES"
+          NOTES="Unsigned SiteLog IPA for iOS 17+ (arm64) from run ${{ github.run_id }}. SiteLog is a single SwiftUI app with a small built-in browser (WKWebView). Version 1.3.0 (build 5). Bundle id com.frankie.sitelog. One app target, no extension, no App Group and no entitlements, so it signs with a normal certificate. While you browse, the app lists third-party ad and tracker requests, redirect links on the page, and app deep links for the current page, with Clear and Export .txt via the share sheet (Save to Files). Bookmarks: the star button saves or removes the open page, the bookmarks button opens the saved list (tap to open, swipe to delete, swipe the other way to rename, Delete All), the start page shows saved bookmarks, and bookmarks are saved in Documents/sitelog-bookmarks.json (visible in Files under SiteLog). New in this build: the log is kept for the whole browsing session. Page loads do not clear it; only Clear and Home do. Each entry is tagged with the site where it was seen, the list holds up to 400 entries and drops the oldest when full, and a small All / This site filter chip is on the panel (default All). Sign it yourself with your own certificate."
+          if gh release view ipa-5 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload ipa-5 SiteLog.ipa --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit ipa-5 --repo "$GITHUB_REPOSITORY" --title "ipa-5" --notes "$NOTES"
           else
-            gh release create ipa-4 SiteLog.ipa --repo "$GITHUB_REPOSITORY" --title "ipa-4" --notes "$NOTES"
+            gh release create ipa-5 SiteLog.ipa --repo "$GITHUB_REPOSITORY" --title "ipa-5" --notes "$NOTES"
           fi
