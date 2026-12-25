@@ -104,6 +104,18 @@ jobs:
             find SiteLog/build -maxdepth 6 -name "*.app" -o -name "*.appex" -o -name "*.xcarchive" || true
             exit 1
           fi
+          # The extension target is built as a dependency and copied here by the packaging step.
+          # This avoids Xcode's embedded-binary validation, which needs a signing identity.
+          if [ ! -d "$APPEX" ]; then
+            APPEX_SRC=$(find SiteLog/build -type d -name "SiteLogExtension.appex" 2>/dev/null | grep -v "PlugIns" | head -1 || true)
+            echo "Built extension product: $APPEX_SRC"
+            if [ -n "$APPEX_SRC" ] && [ -d "$APPEX_SRC" ]; then
+              echo "Extension product contents:"
+              ls -la "$APPEX_SRC"
+              mkdir -p "$APP/PlugIns"
+              cp -R "$APPEX_SRC" "$APP/PlugIns/"
+            fi
+          fi
           if [ ! -d "$APPEX" ]; then
             echo "Extension not found at $APPEX"
             find SiteLog/build -maxdepth 8 -name "*.appex" || true
