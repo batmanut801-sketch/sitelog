@@ -7,6 +7,7 @@ struct LogEntry: Identifiable, Equatable {
     let kind: String
     let url: String
     let destination: String
+    let site: String
 }
 
 /// Holds the browser state and the log for the current page.
@@ -119,26 +120,39 @@ final class BrowserModel: ObservableObject {
         return (ad, tracker, redirect, deeplink, ad + tracker + redirect + deeplink)
     }
 
+    /// Host of the page that is open now (for example "cnn.com").
+    var pageHost: String {
+        SiteLogExport.host(of: pageURL).lowercased()
+    }
+
+    private static func key(kind: String, url: String, destination: String, site: String) -> String {
+        kind + "\t" + url + "\t" + destination + "\t" + site
+    }
+
+    /// Adds one entry to the session log. Entries are tagged with the site of the open page.
+    /// When the list is full, the oldest entry is dropped.
     func add(kind: String, url: String, destination: String) {
         guard kind == Kind.ad || kind == Kind.tracker || kind == Kind.redirect || kind == Kind.deeplink else { return }
         guard !url.isEmpty else { return }
-        let key = kind + "\t" + url + "\t" + destination
+        let site = pageHost
+        let key = Self.key(kind: kind, url: url, destination: destination, site: site)
         if seen.contains(key) { return }
-        if entries.count >= Self.maxEntries { return }
+        if entries.count >= Self.maxEntries {
+            let dropped = entries.removeFirst()
+            seen.remove(Self.key(kind: dropped.kind, url: dropped.url, destination: dropped.destination, site: dropped.site))
+        }
         seen.insert(key)
-        entries.append(LogEntry(kind: kind, url: url, destination: destination))
+        entries.append(LogEntry(kind: kind, url: url, destination: destination, site: site))
     }
 
-    /// Empties the list for the current page.
+    /// Empties the whole log. Only Clear and Home call this.
     func clear() {
         entries = []
         seen = []
     }
 
-    /// Starts a fresh list for a new page.
-    func resetPage(url: String) {
-        entries = []
-        seen = []
+    /// Notes a new page as it starts loading. The log is kept across pages.
+    func beginPage(url: String) {
         pageURL = url
         pageTitle = ""
     }

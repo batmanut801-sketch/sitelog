@@ -101,7 +101,7 @@ struct BrowserView: UIViewRepresentable {
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
             model.isLoading = true
             if Self.isWebScheme(webView.url), let url = webView.url {
-                model.resetPage(url: url.absoluteString)
+                model.beginPage(url: url.absoluteString)
             }
         }
 
@@ -126,7 +126,6 @@ struct BrowserView: UIViewRepresentable {
                 model.pageURL = ""
                 model.pageTitle = ""
                 model.addressText = ""
-                model.clear()
             }
             updateNav(webView)
         }
