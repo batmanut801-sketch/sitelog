@@ -42,6 +42,7 @@ jobs:
           base = 'SiteLog/SiteLog/Web'
           for f in ('domains.js', 'logic.js', 'capture.js'):
               assert os.path.isfile(os.path.join(base, f)), 'missing ' + f
+          ids = ['com.frankie.sitelog']
           plist = plistlib.load(open('SiteLog/SiteLog/Info.plist', 'rb'))
           assert plist['CFBundleIdentifier'] == '$(PRODUCT_BUNDLE_IDENTIFIER)'
           pbx = open('SiteLog/SiteLog.xcodeproj/project.pbxproj').read()
@@ -50,10 +51,17 @@ jobs:
           assert 'appex' not in pbx, 'no appex in project'
           assert 'CODE_SIGN_ENTITLEMENTS' not in pbx, 'no entitlements in project'
           assert pbx.count('PRODUCT_BUNDLE_IDENTIFIER = com.frankie.sitelog;') == 2, 'bundle id must be com.frankie.sitelog'
-          assert 'MARKETING_VERSION = 1.1.0;' in pbx
-          assert 'CURRENT_PROJECT_VERSION = 3;' in pbx
+          assert plist.get('UIFileSharingEnabled') is True, 'Documents folder must be visible in Files'
+          assert plist.get('LSSupportsOpeningDocumentsInPlace') is True
+          assert 'MARKETING_VERSION = 1.2.0;' in pbx
+          assert 'CURRENT_PROJECT_VERSION = 4;' in pbx
           assert 'F1000000000000000000000E /* Web */' in pbx
-          print('project ok: one app target, no extension, no entitlements')
+          assert 'F1000000000000000000000A /* BookmarkStore.swift */' in pbx
+          bookmark = open('SiteLog/SiteLog/Browser/BookmarkStore.swift').read()
+          assert 'sitelog-bookmarks.json' in bookmark, 'bookmarks file name missing'
+          assert 'documentDirectory' in bookmark, 'bookmarks must save in Documents'
+          assert 'NSUbiquitous' not in bookmark and 'CloudKit' not in bookmark, 'no iCloud'
+          print('project ok: one app target, no extension, no entitlements, bookmarks file')
           PY
 
       - name: Generate app icon
@@ -78,8 +86,8 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath build/SiteLog.xcarchive \
             -derivedDataPath build/DerivedData \
-            MARKETING_VERSION="1.1.0" \
-            CURRENT_PROJECT_VERSION="3" \
+            MARKETING_VERSION="1.2.0" \
+            CURRENT_PROJECT_VERSION="4" \
             ARCHS="arm64" \
             ONLY_ACTIVE_ARCH=NO \
             TARGETED_DEVICE_FAMILY="1" \
@@ -154,6 +162,11 @@ jobs:
             echo "App Group or Safari extension reference found in the IPA"
             exit 1
           fi
+          # No iCloud or App Group entitlements in the binary.
+          if strings "$APP/SiteLog" | grep -q -e "com.apple.developer.icloud" -e "NSUbiquitous" -e "application-groups"; then
+            echo "Unexpected iCloud or App Group reference found in the app binary"
+            exit 1
+          fi
           # One binary, arm64.
           count=$(find "$APP" -maxdepth 1 -type f -perm -111 | wc -l | tr -d ' ')
           test "$count" = "1" || { echo "Expected one app binary, found $count"; find "$APP" -maxdepth 1 -type f -perm -111; exit 1; }
@@ -164,9 +177,12 @@ jobs:
             test -f "$APP/Web/$file" || { echo "Missing $APP/Web/$file"; exit 1; }
           done
           test ! -e "$APP/Web/manifest.json" || { echo "Safari extension manifest must not be in the IPA"; exit 1; }
+          # Bookmarks file name is in the binary.
+          strings "$APP/SiteLog" | grep -q "sitelog-bookmarks.json" || { echo "Bookmarks file name is not in the app binary"; exit 1; }
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep -qx "com.frankie.sitelog" || { echo "Bundle id is not com.frankie.sitelog"; exit 1; }
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist" | grep -qx "3" || { echo "Build number is not 3"; exit 1; }
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist" | grep -qx "1.1.0" || { echo "Version is not 1.1.0"; exit 1; }
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist" | grep -qx "4" || { echo "Build number is not 4"; exit 1; }
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist" | grep -qx "1.2.0" || { echo "Version is not 1.2.0"; exit 1; }
+          /usr/libexec/PlistBuddy -c 'Print :UIFileSharingEnabled' "$APP/Info.plist" | grep -qx "true" || { echo "UIFileSharingEnabled is not true"; exit 1; }
           /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist" | grep -qx "17.0" || { echo "Minimum OS is not 17.0"; exit 1; }
           /usr/libexec/PlistBuddy -c 'Print :CFBundlePackageType' "$APP/Info.plist" | grep -qx "APPL" || { echo "Package type is not APPL"; exit 1; }
           echo "IPA is valid, unsigned, one app target, arm64, no extension, no entitlements."
@@ -180,16 +196,16 @@ jobs:
           path: SiteLog.ipa
           if-no-files-found: error
 
-      - name: Publish release ipa-3
+      - name: Publish release ipa-4
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          NOTES="Unsigned SiteLog IPA for iOS 17+ (arm64) from run ${{ github.run_id }}. SiteLog is a single SwiftUI app with a small built-in browser (WKWebView). Version 1.1.0 (build 3). Bundle id com.frankie.sitelog. One app target, no extension, no App Group and no entitlements, so it signs with a normal certificate. While you browse, the app lists third-party ad and tracker requests, redirect links on the page, and app deep links for the current page, with Clear and Export .txt via the share sheet (Save to Files). Sign it yourself with your own certificate."
-          if gh release view ipa-3 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload ipa-3 SiteLog.ipa --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit ipa-3 --repo "$GITHUB_REPOSITORY" --title "ipa-3" --notes "$NOTES"
+          NOTES="Unsigned SiteLog IPA for iOS 17+ (arm64) from run ${{ github.run_id }}. SiteLog is a single SwiftUI app with a small built-in browser (WKWebView). Version 1.2.0 (build 4). Bundle id com.frankie.sitelog. One app target, no extension, no App Group and no entitlements, so it signs with a normal certificate. While you browse, the app lists third-party ad and tracker requests, redirect links on the page, and app deep links for the current page, with Clear and Export .txt via the share sheet (Save to Files). New in this build: bookmarks. The star button saves or removes the open page, the bookmarks button opens the saved list (tap to open, swipe to delete, swipe the other way to rename, Delete All), the start page shows saved bookmarks, and bookmarks are saved in Documents/sitelog-bookmarks.json (visible in Files under SiteLog). Sign it yourself with your own certificate."
+          if gh release view ipa-4 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload ipa-4 SiteLog.ipa --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit ipa-4 --repo "$GITHUB_REPOSITORY" --title "ipa-4" --notes "$NOTES"
           else
-            gh release create ipa-3 SiteLog.ipa --repo "$GITHUB_REPOSITORY" --title "ipa-3" --notes "$NOTES"
+            gh release create ipa-4 SiteLog.ipa --repo "$GITHUB_REPOSITORY" --title "ipa-4" --notes "$NOTES"
           fi
