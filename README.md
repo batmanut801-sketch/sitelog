@@ -1,12 +1,12 @@
 # SiteLog
 
-A small SwiftUI browser for iPhone that shows its own log. While you browse a normal website, SiteLog lists the third-party ad and tracker requests, the redirect links on the page, and the app deep links it finds for the current page. You can clear the list and export it as a plain `.txt` file.
+A small SwiftUI browser for iPhone that shows its own log. While you browse a normal website, SiteLog lists the third-party ad and tracker requests, the redirect links on the page, and the app deep links it finds for the current page. You can bookmark pages, clear the list and export it as a plain `.txt` file. Bookmarks stay on the iPhone in a small JSON file in the app's Documents folder.
 
 No accounts. No cloud. No analytics. No third-party dependencies. Everything stays on the iPhone.
 
 ## What it does
 
-1. **In-app browser** — SiteLog has its own browser (one `WKWebView`). The bar at the top has back, forward, home, reload, an address/search field, and an info button. Type a web address to open it over http or https. Type words to search (DuckDuckGo). The house button goes to the start page and clears the log.
+1. **In-app browser** — SiteLog has its own browser (one `WKWebView`). The bar at the top has back, forward, home, reload, an address/search field, a star button, a bookmarks button, and an info button. Type a web address to open it over http or https. Type words to search (DuckDuckGo). The house button goes to the start page and clears the log.
 2. **Ads and trackers** — while a page loads, the app watches page requests whose host matches the bundled ad and tracker domain list: resource timing entries (`script`, `img`, `iframe`, `link`, `video`, `audio`, `source`, `object`, `embed`), element `src`/`srcset`/`href`/`data`/`poster`/`action` attributes seen by a `MutationObserver`, and `fetch`, `XMLHttpRequest` and `navigator.sendBeacon` calls made by page scripts. First-party requests to the same site are skipped.
 3. **Redirect and deep links** — the app reads the links on the page (and clicks on links) and reports links that take you somewhere else:
    - redirect wrappers such as `google.com/url?q=`, `l.facebook.com/l.php?u=`, `out.reddit.com`, `youtube.com/redirect`, `vk.com/away.php` and common link shorteners (`t.co`, `bit.ly` and similar)
@@ -32,15 +32,18 @@ redirect	https://www.google.com/url?q=https://example.org/	https://example.org/
 
 The file name is `sitelog-<site>-<date>-<time>.txt`. The share sheet opens with the file, where **Save to Files** saves it.
 
+7. **Bookmarks** — the star button in the bar saves the page that is open now. When the page is already saved, the star is filled, and a tap removes the bookmark. Each bookmark keeps the page title from the web view (or the site host when the page has no title) and the address. The bookmarks button opens the bookmarks list: tap a row to open it in the browser, swipe left to delete it, or swipe right to rename it. **Delete All** in the list header removes all bookmarks. The start page also shows a small **Bookmarks** list under the address bar with your saved pages as tappable rows. The bookmarks list does not change the open page or its log. Opening a bookmark loads that page the same way as the address bar. Bookmarks are saved in `sitelog-bookmarks.json` in the app's Documents folder, so they stay on the phone between launches and are visible in the Files app under **SiteLog**. No iCloud, no new dependencies.
+
 ## Install
 
-SiteLog is not on the App Store. Get the unsigned IPA from the release `ipa-3` and sign it with your own certificate first. Then open the signed app on the iPhone.
+SiteLog is not on the App Store. Get the unsigned IPA from the release `ipa-4` and sign it with your own certificate first. Then open the signed app on the iPhone.
 
 1. Type a web address in the bar at the top (for example `example.com`) and tap Go.
 2. Browse normally. The bottom panel fills with ads, trackers, redirect links and app links for the current page.
-3. Tap **Clear** to empty the list for that page. Opening a new page or reloading starts a fresh list.
-4. Tap **Export .txt** to open the share sheet, then choose **Save to Files**.
-5. Tap the info button (the circle with an `i`) for the short **How it works** list and the support note.
+3. Tap the star to save the open page. Tap it again to remove the bookmark. Tap the bookmarks button to open the saved list: tap a row to open it, swipe left to delete it, or swipe right to rename it. The start page also shows your saved bookmarks.
+4. Tap **Clear** to empty the list for that page. Opening a new page or reloading starts a fresh list.
+5. Tap **Export .txt** to open the share sheet, then choose **Save to Files**.
+6. Tap the info button (the circle with an `i`) for the short **How it works** list and the support note.
 
 ## What the capture does exactly
 
@@ -49,6 +52,7 @@ SiteLog is not on the App Store. Get the unsigned IPA from the release `ipa-3` a
 - **Clear** empties the list for the current page. The same URL is not added again after it was cleared. Opening a new page or reloading starts a fresh list.
 - The list for a page is capped at **400 entries**. A page can have at most **2,500 anchors** read for redirect links per scan.
 - The list lives only in the app memory for the open page. The app stores no log file, uses no App Group and has no entitlements.
+- Bookmarks are the only thing the app writes: `sitelog-bookmarks.json` in the app's Documents folder. It holds a JSON list with `id`, `title`, `url` and `createdAt` for each bookmark. The Documents folder is shared (`UIFileSharingEnabled`), so the file is visible in the Files app under **SiteLog**. There is no iCloud sync.
 
 ## Your own browser: what this can and cannot see
 
@@ -84,12 +88,13 @@ SiteLog/
   SiteLog/
     App/SiteLogApp.swift     SwiftUI app entry
     Browser/
-      BrowserModel.swift     browser state, current page, log entries, counts, Clear
+      BrowserModel.swift     browser state, current page, log entries, counts, Clear, start page
       BrowserView.swift      WKWebView wrapper, navigation delegate, deep link handling
+      BookmarkStore.swift    bookmark model and JSON file in Documents (sitelog-bookmarks.json)
       Capture.swift          builds the injected script from the Web/ resources
       Export.swift           plain text export format and file name
     Views/
-      ContentView.swift      address bar, browser, bottom panel, info sheet, share sheet
+      ContentView.swift      address bar, browser, bottom panel, bookmarks sheet, info sheet, share sheet
       Components.swift       navy palette, background, cards
     Web/
       domains.js             bundled domain list (seed list in the repo; build expands it)
@@ -110,7 +115,7 @@ samples/
 
 ## Build
 
-The GitHub Actions workflow `.github/workflows/build.yml` is named **Build unsigned iOS IPA**. It runs on `macos-15-intel`, selects Xcode 26.x, expands the domain list with `samples/build_domains.py`, checks the JavaScript and the domain list with Node, generates the app icon with `samples/make_icon.py` (and commits the PNGs to the repo when they are new), archives the app with `CODE_SIGNING_ALLOWED=NO`, packages an unsigned arm64 `SiteLog.ipa`, checks the bundle id and that there is one app target, no extension, no entitlements and no App Group inside the IPA, uploads the IPA as an artifact, and publishes it as the release **ipa-3**.
+The GitHub Actions workflow `.github/workflows/build.yml` is named **Build unsigned iOS IPA**. It runs on `macos-15-intel`, selects Xcode 26.x, expands the domain list with `samples/build_domains.py`, checks the JavaScript and the domain list with Node, generates the app icon with `samples/make_icon.py` (and commits the PNGs to the repo when they are new), archives the app with `CODE_SIGNING_ALLOWED=NO`, packages an unsigned arm64 `SiteLog.ipa`, checks the bundle id and that there is one app target, no extension, no entitlements and no App Group inside the IPA, uploads the IPA as an artifact, and publishes it as the release **ipa-4**.
 
 The PNG icons are not committed by hand; the workflow generates them on each run and keeps them in the repo after the first run. To build locally, run `python3 samples/make_icon.py` and `python3 samples/build_domains.py` once before you open the project in Xcode.
 
