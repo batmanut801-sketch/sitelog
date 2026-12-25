@@ -1,27 +1,6 @@
 import SwiftUI
 
-@MainActor
-final class LogStore: ObservableObject {
-    @Published var pages: [PageRecord] = []
-    @Published var isSharedStorageAvailable = true
-    @Published var exportURL: URL?
-
-    func reload() {
-        isSharedStorageAvailable = SharedStore.isSharedStorageAvailable
-        let loaded = SharedStore.loadPages()
-        pages = loaded
-        exportURL = Exporter.exportURL(for: loaded)
-    }
-
-    var totalEntries: Int {
-        pages.reduce(0) { $0 + $1.entries.count }
-    }
-}
-
 struct ContentView: View {
-    @StateObject private var store = LogStore()
-    @Environment(\.scenePhase) private var scenePhase
-
     var body: some View {
         NavigationStack {
             ZStack {
@@ -30,11 +9,8 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         header
                         enableCard
-                        if !store.isSharedStorageAvailable {
-                            storageCard
-                        }
-                        exportRow
-                        logSection
+                        logNoteCard
+                        howItWorksCard
                         supportCard
                     }
                     .padding(.horizontal, 16)
@@ -43,17 +19,8 @@ struct ContentView: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: PageRecord.self) { page in
-                PageDetailView(page: page)
-            }
         }
         .tint(Navy.accent)
-        .task { store.reload() }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
-                store.reload()
-            }
-        }
     }
 
     private var header: some View {
@@ -101,108 +68,46 @@ struct ContentView: View {
         }
     }
 
-    private var storageCard: some View {
+    private var logNoteCard: some View {
         Card {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(Navy.tracker)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Shared log is not active")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Navy.text)
-                    Text("This build is missing the shared App Group. Sign the app and the extension with the group.com.frankie.sitelog entitlement so the recent log shows here.")
-                        .font(.footnote)
-                        .foregroundStyle(Navy.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("The log lives in Safari. Open the SiteLog popup to export it.")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Navy.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("SiteLog keeps the list for the current page in Safari. This app does not store a log.")
+                    .font(.footnote)
+                    .foregroundStyle(Navy.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
-    private var exportRow: some View {
-        Group {
-            if let url = store.exportURL {
-                ShareLink(item: url) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "square.and.arrow.up")
-                        Text("Export .txt")
-                        Spacer(minLength: 8)
-                        Text(exportSummary)
-                            .font(.footnote)
-                            .foregroundStyle(Navy.deep.opacity(0.78))
-                    }
-                    .font(.headline)
-                    .foregroundStyle(Navy.deep)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 14)
-                    .frame(maxWidth: .infinity)
-                    .background(
-                        LinearGradient(colors: [Navy.buttonTop, Navy.buttonBottom], startPoint: .top, endPoint: .bottom),
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    )
-                }
-                .accessibilityLabel("Export txt file")
-            } else {
-                HStack(spacing: 8) {
-                    Image(systemName: "square.and.arrow.up")
-                    Text("Export .txt")
-                    Spacer(minLength: 8)
-                    Text("Nothing logged yet")
-                        .font(.footnote)
-                        .foregroundStyle(Navy.muted)
-                }
-                .font(.headline)
-                .foregroundStyle(Navy.text.opacity(0.5))
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-                .frame(maxWidth: .infinity)
-                .background(Navy.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(Navy.line, lineWidth: 1)
-                )
-            }
-        }
-    }
-
-    private var exportSummary: String {
-        let pages = store.pages.count
-        let entries = store.totalEntries
-        return "\(pages) \(pages == 1 ? "page" : "pages") · \(entries) \(entries == 1 ? "entry" : "entries")"
-    }
-
-    private var logSection: some View {
+    private var howItWorksCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(
-                title: "Recent log",
-                subtitle: "Pages with at least one entry, newest first. Stored on this iPhone in shared App Group storage."
-            )
-            if store.pages.isEmpty {
-                Card {
-                    VStack(spacing: 8) {
-                        Image(systemName: "list.bullet.rectangle")
-                            .font(.system(size: 32))
-                            .foregroundStyle(Navy.muted)
-                        Text("No pages logged yet")
-                            .font(.headline)
-                            .foregroundStyle(Navy.text)
-                        Text("Turn on SiteLog in Safari and browse a website. Pages with ad or tracker requests or redirect links appear here.")
-                            .font(.footnote)
-                            .foregroundStyle(Navy.muted)
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                }
-            } else {
-                ForEach(store.pages) { page in
-                    NavigationLink(value: page) {
-                        PageCard(page: page)
-                    }
-                    .buttonStyle(.plain)
+            SectionTitle(title: "How it works")
+            Card {
+                VStack(alignment: .leading, spacing: 10) {
+                    bullet("SiteLog runs as a Safari extension. It reads the page you are viewing.")
+                    bullet("It lists ad and tracker requests, and redirect and app links on that page.")
+                    bullet("Tap SiteLog in Safari to see counts and the list for that page. Tap Clear to empty the list for that page.")
+                    bullet("Tap Export .txt to open the share sheet. Choose Save to Files to keep the .txt file.")
                 }
             }
+        }
+    }
+
+    private func bullet(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Circle()
+                .fill(Navy.accent)
+                .frame(width: 5, height: 5)
+                .padding(.top, 6)
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(Navy.text.opacity(0.92))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -230,54 +135,5 @@ struct ContentView: View {
                 }
             }
         }
-    }
-}
-
-struct PageCard: View {
-    let page: PageRecord
-
-    var body: some View {
-        Card(padding: 14) {
-            VStack(alignment: .leading, spacing: 9) {
-                HStack(alignment: .top, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(page.displayHost)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Navy.text)
-                            .lineLimit(1)
-                        Text(page.displayTitle)
-                            .font(.caption)
-                            .foregroundStyle(Navy.muted)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 6)
-                    Text(Self.timeText(page.date))
-                        .font(.caption2)
-                        .foregroundStyle(Navy.muted)
-                }
-                HStack(spacing: 6) {
-                    if page.adCount > 0 {
-                        CountPill(count: page.adCount, kind: .ad)
-                    }
-                    if page.trackerCount > 0 {
-                        CountPill(count: page.trackerCount, kind: .tracker)
-                    }
-                    if page.redirectCount > 0 {
-                        CountPill(count: page.redirectCount, kind: .redirect)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Navy.muted)
-                }
-            }
-        }
-    }
-
-    static func timeText(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .short
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
     }
 }

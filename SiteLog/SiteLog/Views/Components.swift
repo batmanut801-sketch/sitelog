@@ -4,28 +4,11 @@ import SwiftUI
 enum Navy {
     static let top = Color(red: 0.039, green: 0.106, blue: 0.212)
     static let bottom = Color(red: 0.071, green: 0.188, blue: 0.373)
-    static let deep = Color(red: 0.039, green: 0.106, blue: 0.212)
     static let card = Color.white.opacity(0.07)
-    static let cardStrong = Color.white.opacity(0.12)
     static let line = Color.white.opacity(0.14)
     static let text = Color(red: 0.949, green: 0.969, blue: 1.0)
     static let muted = Color(red: 0.886, green: 0.933, blue: 1.0).opacity(0.68)
     static let accent = Color(red: 0.361, green: 0.784, blue: 1.0)
-    static let ad = Color(red: 1.0, green: 0.420, blue: 0.369)
-    static let tracker = Color(red: 1.0, green: 0.710, blue: 0.278)
-    static let redirect = Color(red: 0.310, green: 0.765, blue: 0.969)
-    static let buttonTop = Color(red: 0.184, green: 0.561, blue: 0.878)
-    static let buttonBottom = Color(red: 0.122, green: 0.435, blue: 0.753)
-}
-
-extension EntryKind {
-    var color: Color {
-        switch self {
-        case .ad: return Navy.ad
-        case .tracker: return Navy.tracker
-        case .redirect: return Navy.redirect
-        }
-    }
 }
 
 struct NavyBackground: View {
@@ -73,35 +56,6 @@ struct SectionTitle: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-struct KindBadge: View {
-    let kind: EntryKind
-
-    var body: some View {
-        Text(kind.title)
-            .font(.caption2.weight(.bold))
-            .textCase(.uppercase)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(kind.color, in: Capsule())
-            .foregroundStyle(Navy.deep)
-    }
-}
-
-struct CountPill: View {
-    let count: Int
-    let kind: EntryKind
-
-    var body: some View {
-        Text("\(count) \(count == 1 ? kind.title.lowercased() : kind.pluralTitle)")
-            .font(.caption.weight(.semibold))
-            .monospacedDigit()
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
-            .background(kind.color.opacity(0.16), in: Capsule())
-            .foregroundStyle(kind.color)
     }
 }
 

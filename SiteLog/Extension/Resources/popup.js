@@ -255,13 +255,6 @@
     var filename = SL.exportFilename(page.host || "page", new Date());
     var count = state.entries.length;
 
-    // Keep a copy in the app's shared storage through the native handler.
-    try {
-      extApi.runtime.sendNativeMessage("com.frankie.sitelog", { action: "export", filename: filename, text: text }, function () {
-        void extApi.runtime.lastError;
-      });
-    } catch (e) {}
-
     // iOS share sheet with the text file: "Save to Files" is one of the choices.
     var file = null;
     try {
@@ -278,7 +271,7 @@
           return;
         }
         var ok = downloadText(text, filename);
-        setStatus(ok ? "Saved " + filename + " (" + count + " entries). If no file appeared, open the SiteLog app and tap Export .txt." : "Could not open the share sheet. Open the SiteLog app and tap Export .txt.", true);
+        setStatus(ok ? "Saved " + filename + " (" + count + " entries). If no file appeared, tap Export .txt again." : "Could not open the share sheet. Tap Export .txt to try again.", true);
       });
       return;
     }
@@ -286,8 +279,8 @@
     // Fallback when the share sheet with files is not available.
     var ok = downloadText(text, filename);
     setStatus(ok
-      ? "Saved " + filename + " (" + count + " entries). If no file appeared, open the SiteLog app and tap Export .txt."
-      : "Could not open the share sheet. Open the SiteLog app and tap Export .txt.", true);
+      ? "Saved " + filename + " (" + count + " entries). If no file appeared, tap Export .txt again."
+      : "Could not open the share sheet. Tap Export .txt to try again.", true);
   }
 
   el.clear.addEventListener("click", onClear);

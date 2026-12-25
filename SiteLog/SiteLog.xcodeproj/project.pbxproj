@@ -8,14 +8,9 @@
 
 /* Begin PBXBuildFile section */
 		B10000000000000000000001 /* SiteLogApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000001 /* SiteLogApp.swift */; };
-		B10000000000000000000002 /* LogModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000002 /* LogModels.swift */; };
-		B10000000000000000000003 /* SharedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000003 /* SharedStore.swift */; };
-		B10000000000000000000004 /* Exporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000004 /* Exporter.swift */; };
 		B10000000000000000000005 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000005 /* ContentView.swift */; };
 		B10000000000000000000006 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000006 /* Components.swift */; };
-		B10000000000000000000007 /* PageDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000007 /* PageDetailView.swift */; };
 		B10000000000000000000008 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000008 /* Assets.xcassets */; };
-		B10000000000000000000009 /* SiteLogExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000024 /* SiteLogExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B1000000000000000000000A /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000B /* SafariWebExtensionHandler.swift */; };
 		B1000000000000000000000B /* Resources in Resources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000E /* Resources */; };
 /* End PBXBuildFile section */
@@ -30,35 +25,16 @@
 		};
 /* End PBXContainerItemProxy section */
 
-/* Begin PBXCopyFilesBuildPhase section */
-		A10000000000000000000033 /* Embed Foundation Extensions */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 13;
-			files = (
-			);
-			name = "Embed Foundation Extensions";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXCopyFilesBuildPhase section */
-
 /* Begin PBXFileReference section */
 		A10000000000000000000021 /* SiteLog.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SiteLog.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000024 /* SiteLogExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SiteLogExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		F10000000000000000000001 /* SiteLogApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiteLogApp.swift; sourceTree = "<group>"; };
-		F10000000000000000000002 /* LogModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogModels.swift; sourceTree = "<group>"; };
-		F10000000000000000000003 /* SharedStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedStore.swift; sourceTree = "<group>"; };
-		F10000000000000000000004 /* Exporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Exporter.swift; sourceTree = "<group>"; };
 		F10000000000000000000005 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		F10000000000000000000006 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
-		F10000000000000000000007 /* PageDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageDetailView.swift; sourceTree = "<group>"; };
 		F10000000000000000000008 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		F10000000000000000000009 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		F1000000000000000000000A /* SiteLog.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SiteLog.entitlements; sourceTree = "<group>"; };
 		F1000000000000000000000B /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
 		F1000000000000000000000C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		F1000000000000000000000D /* SiteLogExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SiteLogExtension.entitlements; sourceTree = "<group>"; };
 		F1000000000000000000000E /* Resources */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Resources; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -102,12 +78,9 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000005 /* App */,
-				A10000000000000000000006 /* Models */,
-				A10000000000000000000007 /* Services */,
 				A10000000000000000000008 /* Views */,
 				F10000000000000000000008 /* Assets.xcassets */,
 				F10000000000000000000009 /* Info.plist */,
-				F1000000000000000000000A /* SiteLog.entitlements */,
 			);
 			path = SiteLog;
 			sourceTree = "<group>";
@@ -120,29 +93,11 @@
 			path = App;
 			sourceTree = "<group>";
 		};
-		A10000000000000000000006 /* Models */ = {
-			isa = PBXGroup;
-			children = (
-				F10000000000000000000002 /* LogModels.swift */,
-			);
-			path = Models;
-			sourceTree = "<group>";
-		};
-		A10000000000000000000007 /* Services */ = {
-			isa = PBXGroup;
-			children = (
-				F10000000000000000000003 /* SharedStore.swift */,
-				F10000000000000000000004 /* Exporter.swift */,
-			);
-			path = Services;
-			sourceTree = "<group>";
-		};
 		A10000000000000000000008 /* Views */ = {
 			isa = PBXGroup;
 			children = (
 				F10000000000000000000005 /* ContentView.swift */,
 				F10000000000000000000006 /* Components.swift */,
-				F10000000000000000000007 /* PageDetailView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -153,7 +108,6 @@
 				F1000000000000000000000E /* Resources */,
 				F1000000000000000000000B /* SafariWebExtensionHandler.swift */,
 				F1000000000000000000000C /* Info.plist */,
-				F1000000000000000000000D /* SiteLogExtension.entitlements */,
 			);
 			path = Extension;
 			sourceTree = "<group>";
@@ -258,12 +212,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				B10000000000000000000001 /* SiteLogApp.swift in Sources */,
-				B10000000000000000000002 /* LogModels.swift in Sources */,
-				B10000000000000000000003 /* SharedStore.swift in Sources */,
-				B10000000000000000000004 /* Exporter.swift in Sources */,
 				B10000000000000000000005 /* ContentView.swift in Sources */,
 				B10000000000000000000006 /* Components.swift in Sources */,
-				B10000000000000000000007 /* PageDetailView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -333,9 +283,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = SiteLog/SiteLog.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -345,7 +294,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.frankie.sitelog;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -362,9 +311,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = SiteLog/SiteLog.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -374,7 +322,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.frankie.sitelog;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -389,9 +337,8 @@
 		A10000000000000000000047 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = Extension/SiteLogExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Extension/Info.plist;
@@ -402,7 +349,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.frankie.sitelog.Extension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -418,9 +365,8 @@
 		A10000000000000000000048 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = Extension/SiteLogExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Extension/Info.plist;
@@ -431,7 +377,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.frankie.sitelog.Extension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
