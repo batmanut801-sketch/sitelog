@@ -25,36 +25,75 @@ final class BrowserModel: ObservableObject {
     weak var webView: WKWebView?
     private var seen = Set<String>()
 
-    private static let homeHTML = """
-    <!doctype html>
-    <html>
-    <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <style>
-      html, body { margin: 0; height: 100%; }
-      body {
-        background: linear-gradient(180deg, #0a1b36 0%, #12305f 100%);
-        color: #f2f7ff;
-        font-family: -apple-system, system-ui, sans-serif;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        padding: 28px;
-        box-sizing: border-box;
-      }
-      h1 { font-size: 34px; margin: 0 0 10px 0; }
-      p { font-size: 16px; line-height: 1.45; color: rgba(226, 238, 255, 0.78); margin: 0; }
-      .dot { width: 8px; height: 8px; border-radius: 50%; background: #5cc8ff; margin-bottom: 18px; }
-    </style>
-    </head>
-    <body>
-      <div class="dot"></div>
-      <h1>SiteLog</h1>
-      <p>Type a web address or a search word above to start browsing. SiteLog lists the ads, trackers, redirect links and app links it finds on each page.</p>
-    </body>
-    </html>
-    """
+    init(bookmarks: BookmarkStore = BookmarkStore()) {
+        self.bookmarks = bookmarks
+    }
+
+    let bookmarks: BookmarkStore
+
+    private static func homeHTML(bookmarks: [Bookmark]) -> String {
+        var list = ""
+        if !bookmarks.isEmpty {
+            var rows = ""
+            for bookmark in bookmarks {
+                let title = escapeHTML(bookmark.title)
+                let href = escapeHTML(bookmark.url)
+                let host = SiteLogExport.host(of: bookmark.url)
+                let sub = escapeHTML(host.isEmpty ? bookmark.url : host)
+                rows += "<a class=\"bm\" href=\"\(href)\"><span class=\"bt\">\(title)</span><span class=\"bu\">\(sub)</span></a>\n"
+            }
+            list = """
+            <div class="bms">
+              <div class="bmh">Bookmarks</div>
+              \(rows)
+            </div>
+            """
+        }
+        return """
+        <!doctype html>
+        <html>
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>
+          html, body { margin: 0; min-height: 100%; }
+          body {
+            background: linear-gradient(180deg, #0a1b36 0%, #12305f 100%);
+            color: #f2f7ff;
+            font-family: -apple-system, system-ui, sans-serif;
+            display: flex;
+            flex-direction: column;
+            padding: 36px 24px 28px 24px;
+            box-sizing: border-box;
+          }
+          h1 { font-size: 34px; margin: 0 0 10px 0; }
+          p { font-size: 16px; line-height: 1.45; color: rgba(226, 238, 255, 0.78); margin: 0; }
+          .dot { width: 8px; height: 8px; border-radius: 50%; background: #5cc8ff; margin-bottom: 18px; }
+          .bms { margin-top: 26px; }
+          .bmh { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(226, 238, 255, 0.68); margin-bottom: 10px; }
+          .bm { display: block; text-decoration: none; padding: 12px 14px; margin-bottom: 10px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 14px; }
+          .bt { display: block; color: #f2f7ff; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+          .bu { display: block; color: rgba(226, 238, 255, 0.68); font-size: 13px; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        </style>
+        </head>
+        <body>
+          <div class="dot"></div>
+          <h1>SiteLog</h1>
+          <p>Type a web address or a search word above to start browsing. SiteLog lists the ads, trackers, redirect links and app links it finds on each page.</p>
+          \(list)
+        </body>
+        </html>
+        """
+    }
+
+    private static func escapeHTML(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "'", with: "&#39;")
+    }
 
     enum Kind {
         static let ad = "ad"
@@ -139,7 +178,7 @@ final class BrowserModel: ObservableObject {
         addressText = ""
         canGoBack = false
         canGoForward = false
-        webView?.loadHTMLString(Self.homeHTML, baseURL: nil)
+        webView?.loadHTMLString(Self.homeHTML(bookmarks: bookmarks.bookmarks), baseURL: nil)
     }
 
     /// Turns the text in the address bar into a URL or a search.
@@ -148,6 +187,26 @@ final class BrowserModel: ObservableObject {
         guard !text.isEmpty else { return }
         guard let url = Self.url(for: text) else { return }
         isHome = false
+        webView?.load(URLRequest(url: url))
+    }
+
+    /// True when a normal web page is open, so it can be bookmarked.
+    var canBookmark: Bool {
+        guard !isHome, let scheme = URL(string: pageURL)?.scheme?.lowercased() else { return false }
+        return scheme == "http" || scheme == "https"
+    }
+
+    /// True when the open page is in the bookmarks list.
+    var isBookmarked: Bool {
+        canBookmark && bookmarks.contains(url: pageURL)
+    }
+
+    /// Opens a saved address in the browser.
+    func open(urlString: String) {
+        let clean = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = Self.url(for: clean) else { return }
+        isHome = false
+        addressText = clean
         webView?.load(URLRequest(url: url))
     }
 
