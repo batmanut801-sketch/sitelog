@@ -34,11 +34,23 @@ jobs:
         run: |
           set -euo pipefail
           node --check SiteLog/Extension/Resources/content.js
-          node --check SiteLog/Extension/Resources/background.js
           node --check SiteLog/Extension/Resources/popup.js
           node --check SiteLog/Extension/Resources/logic.js
           node samples/logic_test.js
-          python3 -c "import json; m=json.load(open('SiteLog/Extension/Resources/manifest.json')); assert m['manifest_version']==3; print('manifest ok', m['name'], m['version'])"
+          python3 - <<'PY'
+          import json, os
+          base = 'SiteLog/Extension/Resources'
+          m = json.load(open(os.path.join(base, 'manifest.json')))
+          assert m['manifest_version'] == 3
+          assert 'background' not in m, 'background script must not be present'
+          assert 'nativeMessaging' not in m.get('permissions', []), 'no native messaging'
+          files = [m['action']['default_popup'], 'manifest.json', 'popup.js', 'popup.css']
+          files += m['content_scripts'][0]['js']
+          files += list(m['icons'].values()) + list(m['action']['default_icon'].values())
+          for f in files:
+              assert os.path.isfile(os.path.join(base, f)), 'missing ' + f
+          print('manifest ok', m['name'], m['version'], len(files), 'files')
+          PY
 
       - name: Generate app icon and extension icons
         run: |
@@ -62,8 +74,8 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath build/SiteLog.xcarchive \
             -derivedDataPath build/DerivedData \
-            MARKETING_VERSION="1.0.0" \
-            CURRENT_PROJECT_VERSION="1" \
+            MARKETING_VERSION="1.0.1" \
+            CURRENT_PROJECT_VERSION="2" \
             ARCHS="arm64" \
             ONLY_ACTIVE_ARCH=NO \
             TARGETED_DEVICE_FAMILY="1" \
@@ -129,13 +141,12 @@ jobs:
             cp -R SiteLog/Extension/Resources/. "$APPEX/Resources/"
           fi
           # Safari on iOS reads the web extension files from the appex Resources folder.
-          # A copy at the appex root keeps older Safari builds happy too.
+          # Keep exactly one copy there. Remove any web file at the appex root.
           for item in "$APPEX"/Resources/*; do
             name=$(basename "$item")
-            if [ ! -e "$APPEX/$name" ]; then
-              cp -R "$item" "$APPEX/$name"
-            fi
+            rm -rf "$APPEX/$name"
           done
+          find "$APPEX" -name ".DS_Store" -delete || true
           rm -rf Payload SiteLog.ipa
           mkdir -p Payload
           cp -R "$APP" Payload/
@@ -145,6 +156,9 @@ jobs:
           echo "App version:"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist"
+          echo "Extension version:"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APPEX/Info.plist" || true
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APPEX/Info.plist" || true
           echo "Extension bundle id:"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APPEX/Info.plist"
           echo "Extension point:"
@@ -152,7 +166,7 @@ jobs:
           echo "Extension class:"
           /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPrincipalClass' "$APPEX/Info.plist"
           echo "Web resources:"
-          ls -1 "$APPEX/Resources" "$APPEX/Resources/images"
+          find "$APPEX" -type f | sort
           echo "Binary architectures:"
           file "Payload/SiteLog.app/SiteLog"
           lipo -archs "Payload/SiteLog.app/SiteLog" || true
@@ -171,11 +185,33 @@ jobs:
           test -f "$APP/SiteLog"
           test -f "$APPEX/Info.plist"
           test -f "$APPEX/SiteLogExtension"
-          for file in manifest.json background.js content.js popup.html popup.css popup.js logic.js domains.js images/icon-48.png images/toolbar-32.png; do
+          for file in manifest.json content.js popup.html popup.css popup.js logic.js domains.js images/icon-48.png images/toolbar-32.png; do
             test -f "$APPEX/Resources/$file" || { echo "Missing $APPEX/Resources/$file"; exit 1; }
           done
           test ! -d "$APP/_CodeSignature"
           test ! -d "$APPEX/_CodeSignature"
+          # Exactly one copy of each web file, under Resources/ only.
+          for name in manifest.json content.js popup.html popup.css popup.js logic.js domains.js; do
+            count=$(find "$APPEX" -name "$name" | wc -l | tr -d ' ')
+            test "$count" = "1" || { echo "Expected 1 copy of $name, found $count"; find "$APPEX" -name "$name"; exit 1; }
+            test ! -e "$APPEX/$name" || { echo "Duplicate web file at appex root: $name"; exit 1; }
+          done
+          test ! -e "$APPEX/images" || { echo "Duplicate images folder at appex root"; exit 1; }
+          count=$(find "$APPEX" -name "background.js" | wc -l | tr -d ' ')
+          test "$count" = "0" || { echo "background.js must not be shipped"; exit 1; }
+          test -f "$APPEX/Resources/images/icon-512.png"
+          # No App Group or entitlements anywhere in the IPA.
+          if grep -r -q -e "application-groups" -e "group.com.frankie.sitelog" "$APP" "$APPEX" 2>/dev/null; then
+            echo "App Group reference found in the IPA"
+            exit 1
+          fi
+          count=$(find "$APP" -name "*.entitlements" | wc -l | tr -d ' ')
+          test "$count" = "0" || { echo "Entitlements file found in the IPA"; find "$APP" -name "*.entitlements"; exit 1; }
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist" | grep -qx "2" || { echo "Build number is not 2"; exit 1; }
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist" | grep -qx "1.0.1" || { echo "Version is not 1.0.1"; exit 1; }
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist" | grep -qx "17.0" || { echo "Minimum OS is not 17.0"; exit 1; }
+          file "$APP/SiteLog" | grep -q "arm64" || { echo "App binary is not arm64"; exit 1; }
+          file "$APPEX/SiteLogExtension" | grep -q "arm64" || { echo "Extension binary is not arm64"; exit 1; }
           BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
           EXT_BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APPEX/Info.plist")
           EXT_POINT=$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$APPEX/Info.plist")
@@ -184,8 +220,8 @@ jobs:
           test "$EXT_POINT" = "com.apple.Safari.web-extension"
           echo "Found bundle id: $BUNDLE_ID"
           echo "Found extension: $EXT_BUNDLE_ID ($EXT_POINT)"
-          echo "IPA is valid and unsigned. Extension files:"
-          find "$APPEX" -maxdepth 2 -type f | sort
+          echo "IPA is valid, unsigned, and has no App Group. Extension files:"
+          find "$APPEX" -type f | sort
           cd .. && rm -rf verify
 
       - name: Upload IPA artifact
@@ -195,16 +231,16 @@ jobs:
           path: SiteLog.ipa
           if-no-files-found: error
 
-      - name: Publish release ipa-1
+      - name: Publish release ipa-2
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          NOTES="Unsigned SiteLog IPA for iOS 17+ (arm64) from run ${{ github.run_id }}. Safari web extension plus SwiftUI host app. Version 1.0.0 (build 1). Bundle id com.frankie.sitelog, extension com.frankie.sitelog.Extension. Lists ad and tracker requests and redirect and deep links for the current page, with popup counts, Clear and Export .txt. The host app shows the recent log from the App Group group.com.frankie.sitelog and exports it as .txt. Sign it yourself with your own certificate. To keep the shared recent log, sign both the app and the extension with the group.com.frankie.sitelog App Group entitlement."
-          if gh release view ipa-1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload ipa-1 SiteLog.ipa --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit ipa-1 --repo "$GITHUB_REPOSITORY" --title "ipa-1" --notes "$NOTES"
+          NOTES="Unsigned SiteLog IPA for iOS 17+ (arm64) from run ${{ github.run_id }}. Safari web extension plus a small SwiftUI host app. Version 1.0.1 (build 2). Bundle id com.frankie.sitelog, extension com.frankie.sitelog.Extension. No App Group and no entitlements, so it signs with a normal certificate. The log lives in Safari: the SiteLog popup shows counts, the list for the current page, Clear, and Export .txt via the share sheet (Save to Files). The host app shows how to turn the extension on in Safari, how SiteLog works, and the Venmo support line. Sign it yourself with your own certificate."
+          if gh release view ipa-2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload ipa-2 SiteLog.ipa --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit ipa-2 --repo "$GITHUB_REPOSITORY" --title "ipa-2" --notes "$NOTES"
           else
-            gh release create ipa-1 SiteLog.ipa --repo "$GITHUB_REPOSITORY" --title "ipa-1" --notes "$NOTES"
+            gh release create ipa-2 SiteLog.ipa --repo "$GITHUB_REPOSITORY" --title "ipa-2" --notes "$NOTES"
           fi

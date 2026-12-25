@@ -29,10 +29,10 @@ tracker	https://www.google-analytics.com/g/collect?v=2	www.google-analytics.com
 redirect	https://www.google.com/url?q=https://example.org/	https://example.org/
 ```
 
-6. **Host app** — one navy screen with:
-   - the on/off note with the steps to enable the extension in Safari
-   - the recent log stored in shared App Group storage (the last 30 pages with at least one entry, up to 300 entries per page, newest first). Tap a page to see its entries.
-   - an **Export .txt** button that shares `SiteLog-export.txt` (use Save to Files)
+6. **Host app** — one short navy screen with:
+   - how to turn the extension on in Safari
+   - a plain note that the log lives in Safari: "The log lives in Safari. Open the SiteLog popup to export it."
+   - a short **How it works** section
    - the support note with the Venmo link
 
 ## Install (enable in Safari)
@@ -44,7 +44,7 @@ SiteLog is not on the App Store. Get the unsigned IPA from the release and sign 
 3. Tap **SiteLog** in that list and set the website access to **Allow** for **All Websites** (or allow only the sites you want).
 4. Open a normal website in Safari. Reload pages that were already open.
 5. Tap the **SiteLog** button in Safari's toolbar menu (the puzzle-piece or extension menu, or the `...` menu on iPhone) to open the popup for the current page.
-6. Optional: tap **Export .txt**, then **Save to Files** in the share sheet. The same list also appears in the SiteLog app's **Recent log**, where **Export .txt** shares one file for all logged pages.
+6. Optional: tap **Export .txt**, then **Save to Files** in the share sheet.
 
 If the popup says SiteLog is not on the page yet, reload the page and open the popup again. Safari does not run content scripts on its Start Page, on `about:` pages or on pages that were open before you turned the extension on.
 
@@ -52,13 +52,10 @@ If the popup says SiteLog is not on the page yet, reload the page and open the p
 
 - Opening the popup asks the content script for a fresh scan of the current page and shows the counts and the list, grouped as **Ads**, **Trackers** and **Redirects**. Each row shows the kind badge, the full URL in monospace, and `Domain` (ads and trackers) or `Goes to` (redirects) with the destination. For app links the row shows `Opens app link` with the scheme.
 - **Clear** empties the list for the current page in the open tab. Entries that were cleared stay hidden; new requests and new links that appear after that are added again. Reloading the page starts a fresh list.
-- **Export .txt** builds the text file `sitelog-<site>-<date>-<time>.txt`, then:
-  1. sends a copy to the native handler, which stores it in the App Group container (`Exports/`, newest 20 kept), and
-  2. opens the iOS share sheet with the file, where **Save to Files** saves it to Files.
-  3. If the share sheet with files is not available, it tries a normal browser download. If that does not work either, the app's own **Export .txt** button writes the same kind of file and shares it.
-- While you browse, each page with at least one entry is sent to the background script and then to the native handler, which stores it in the shared App Group. The app shows these pages in **Recent log**. The app's **Export .txt** writes `SiteLog-export.txt` to the app's Documents folder and shares it; it contains the same header lines and one line per entry for every logged page.
+- **Export .txt** builds the text file `sitelog-<site>-<date>-<time>.txt` and opens the iOS share sheet with it, where **Save to Files** saves it to Files. If the share sheet with files is not available, it tries a normal browser download.
+- The list for a page lives in Safari, in that tab's content script. SiteLog does not save a log in the host app, and it uses no App Group.
 
-The list is capped at 300 entries per page (the first 300 found are kept). A page can have at most 2,500 anchors read for redirect links.
+The list is capped at 300 entries per page (newest first kept is not guaranteed; the first 300 found are kept). A page can have at most 2,500 anchors read for redirect links.
 
 ## Bundled domain list
 
@@ -82,12 +79,12 @@ The script downloads the Block List Project lists and rewrites `domains.js`. To 
 ```
 SiteLog/
   SiteLog.xcodeproj
-  SiteLog/                  SwiftUI host app (App, Models, Services, Views, Assets, Info.plist, entitlements)
+  SiteLog/                  SwiftUI host app (App, Views, Assets, Info.plist)
   Extension/                Safari web extension target
-    SafariWebExtensionHandler.swift   native handler: saves records and export copies to the App Group
+    SafariWebExtensionHandler.swift   native handler: answers a ping, stores nothing
     Info.plist                        com.apple.Safari.web-extension, principal class
     Resources/                        manifest.json (Manifest V3), domains.js (seed list; build expands it),
-                                      logic.js, content.js, background.js, popup.html, popup.css,
+                                      logic.js, content.js, popup.html, popup.css,
                                       popup.js, images/ (generated by samples/make_icon.py)
 samples/
   build_domains.py          builds domains.js
@@ -98,27 +95,27 @@ samples/
 
 - Host app bundle id: `com.frankie.sitelog`
 - Extension bundle id: `com.frankie.sitelog.Extension`
-- App Group: `group.com.frankie.sitelog` (in `SiteLog/SiteLog/SiteLog.entitlements` and `SiteLog/Extension/SiteLogExtension.entitlements`)
+- No App Group and no entitlements. The IPA signs with a normal certificate.
 - iOS 17 or later, iPhone, SwiftUI, no third-party dependencies
 
 ## How the pieces talk
 
-- `content.js` scans the page (resource timing, page elements, anchors), keeps the list in memory, answers `getState` and `clear` from the popup, and sends `pageUpdate` to `background.js`.
-- `background.js` (service worker) forwards `pageUpdate` with `sendNativeMessage` to the native handler; Safari does not let content scripts send native messages directly.
-- `SafariWebExtensionHandler` (Swift) saves the page record to `UserDefaults(suiteName: "group.com.frankie.sitelog")` under `sitelog.pages.v1` as JSON (one record per page URL, newest first, last 30 pages, 300 entries each). It also writes export copies to `Exports/` in the shared container.
-- The host app reads `sitelog.pages.v1` from the same App Group and writes `Documents/SiteLog-export.txt` for sharing.
+- `content.js` scans the page (resource timing, page elements, anchors), keeps the list in memory, and answers `getState` and `clear` from the popup.
+- `popup.js` asks the content script for the list on the current page, shows counts and entries, clears it, and exports it as a `.txt` file through the iOS share sheet.
+- `SafariWebExtensionHandler` (Swift) stores nothing and uses no App Group. Safari needs it as the native entry point of the extension; the extension does not call it.
+- The host app shows only the Safari setup steps, a short **How it works** section, and the Venmo support line.
 
 ## Build
 
-The GitHub Actions workflow `.github/workflows/build.yml` is named **Build unsigned iOS IPA**. It runs on `macos-15-intel`, selects Xcode 26.x, expands the domain list with `samples/build_domains.py`, checks the JavaScript and the domain list with Node, generates the app icon and extension icons with `samples/make_icon.py` (and commits the PNGs to the repo when they are new), archives the app with `CODE_SIGNING_ALLOWED=NO`, embeds `SiteLogExtension.appex`, packages an unsigned arm64 `SiteLog.ipa`, checks the bundle ids and the extension files inside the IPA, uploads the IPA as an artifact, and publishes it as the release **ipa-1**.
+The GitHub Actions workflow `.github/workflows/build.yml` is named **Build unsigned iOS IPA**. It runs on `macos-15-intel`, selects Xcode 26.x, expands the domain list with `samples/build_domains.py`, checks the JavaScript and the domain list with Node, generates the app icon and extension icons with `samples/make_icon.py` (and commits the PNGs to the repo when they are new), archives the app with `CODE_SIGNING_ALLOWED=NO`, packages the extension into `PlugIns/SiteLogExtension.appex`, packages an unsigned arm64 `SiteLog.ipa` with one copy of the web files in the appex `Resources/` folder, checks the bundle ids, versions, architectures, and that the IPA has no App Group or duplicate web files, uploads the IPA as an artifact, and publishes it as the release **ipa-2**.
 
 The PNG icons are not committed by hand; the workflow generates them on each run and keeps them in the repo after the first run. To build locally, run `python3 samples/make_icon.py` and `python3 samples/build_domains.py` once before you open the project in Xcode.
 
 It runs on every push to `main` and on `workflow_dispatch`. Frank signs the IPA himself with his own certificate. The app and the extension are both unsigned in the IPA, so the signer must re-sign the extension inside `PlugIns/` too.
 
-### Signing note (shared log)
+### Signing
 
-The recent log in the host app uses the App Group `group.com.frankie.sitelog`. To keep it working, sign both the app and the extension with that App Group entitlement. If your certificate profile does not include App Groups, the app still installs and the popup still works and exports; only the host app's **Recent log** stays empty and shows a "Shared log is not active" note. The popup's **Export .txt** share sheet works without the App Group.
+The IPA is unsigned. The app bundle id is `com.frankie.sitelog` and the extension bundle id is `com.frankie.sitelog.Extension`. There is no App Group and there are no entitlements, so the IPA signs with a normal certificate. Your signer must sign the nested extension in `PlugIns/SiteLogExtension.appex` with the same certificate as the app.
 
 ## Limits and privacy
 
@@ -126,7 +123,7 @@ The recent log in the host app uses the App Group `group.com.frankie.sitelog`. T
 - Safari web extensions cannot see all network traffic. SiteLog lists requests that the page's resource timing data and elements expose, so some requests (for example, plain text beacons sent by page scripts, or resources inside cross-origin sub-frames) may not appear. WebSocket and `sendBeacon` traffic is not listed.
 - Only the top frame of a page is scanned.
 - Ads inside a first-party iFrame or served from the site's own domain are not listed, because SiteLog skips the page's own site.
-- There is no network access, no account, no telemetry and no third-party code. The domain list is bundled in the extension. The only data stored is the recent log and export copies on the iPhone.
+- There is no network access, no account, no telemetry and no third-party code. The domain list is bundled in the extension. SiteLog does not save a log. The list for a page lives in Safari until you reload or close the page, and exported files go only where you save them.
 
 ## License
 
