@@ -11,6 +11,7 @@ struct ContentView: View {
     @StateObject private var model: BrowserModel
     @State private var showInfo = false
     @State private var showBookmarks = false
+    @State private var onlyThisSite = false
     @State private var exportFile: ExportFile?
     @State private var exportError: String?
 
@@ -150,6 +151,11 @@ struct ContentView: View {
                     countChip("Trackers", model.counts.tracker, color: Navy.tracker)
                     countChip("Redirects", model.counts.redirect, color: Navy.redirect)
                     countChip("Deep links", model.counts.deeplink, color: Navy.deeplink)
+                    Rectangle()
+                        .fill(Navy.line)
+                        .frame(width: 1, height: 18)
+                    filterChip("All", active: !onlyThisSite) { onlyThisSite = false }
+                    filterChip("This site", active: onlyThisSite) { onlyThisSite = true }
                 }
             }
 
@@ -191,8 +197,10 @@ struct ContentView: View {
                 }
             }
 
-            if model.entries.isEmpty {
-                Text("No ads, trackers, redirect links or app links on this page yet. SiteLog lists what a page requests and links to. It does not block ads.")
+            if shownEntries.isEmpty {
+                Text(model.entries.isEmpty
+                    ? "No ads, trackers, redirect links or app links yet. SiteLog lists what pages request and link to. It does not block ads."
+                    : "No entries for this site so far. Tap All to see the whole log.")
                     .font(.footnote)
                     .foregroundStyle(Navy.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -201,7 +209,7 @@ struct ContentView: View {
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 8) {
-                        ForEach(model.entries) { entry in
+                        ForEach(shownEntries) { entry in
                             EntryRow(entry: entry)
                         }
                     }
@@ -237,6 +245,27 @@ struct ContentView: View {
         .padding(.vertical, 6)
         .background(Navy.card, in: Capsule())
         .overlay(Capsule().strokeBorder(Navy.line, lineWidth: 1))
+    }
+
+    private var shownEntries: [LogEntry] {
+        guard onlyThisSite else { return model.entries }
+        let host = model.pageHost
+        guard !host.isEmpty else { return model.entries }
+        return model.entries.filter { $0.site == host }
+    }
+
+    private func filterChip(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(active ? Navy.top : Navy.text)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(active ? Navy.accent : Navy.card, in: Capsule())
+                .overlay(Capsule().strokeBorder(active ? Color.clear : Navy.line, lineWidth: 1))
+        }
+        .accessibilityLabel(title == "All" ? "Show entries from all sites" : "Show entries for this site only")
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     // MARK: Export
@@ -295,6 +324,13 @@ private struct EntryRow: View {
                     .padding(.vertical, 3)
                     .background(badgeColor.opacity(0.18), in: Capsule())
                 Spacer(minLength: 0)
+                if !entry.site.isEmpty {
+                    Text(entry.site)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(Navy.muted)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             }
             Text(entry.url)
                 .font(.system(size: 12, design: .monospaced))
@@ -474,9 +510,9 @@ struct InfoSheet: View {
                             bullet("SiteLog has its own small browser. Type a web address or a search word at the top.")
                             bullet("While you browse, it lists third-party ad and tracker requests, redirect links on the page, and app links.")
                             bullet("Each row shows the kind, the full URL, and the domain or destination it points to.")
-                            bullet("Clear empties the list for the current page. Export .txt opens the share sheet: choose Save to Files.")
+                            bullet("The log is kept for the whole browsing session, across pages and sites. Each row shows the site it was seen on. Clear or Home empties the list. Export .txt opens the share sheet: choose Save to Files.")
                             bullet("The star saves the open page. The bookmarks button opens your saved pages: tap one to open it, swipe left to delete it, or swipe right to rename it.")
-                            bullet("Bookmarks are saved in a small JSON file in the app's Documents folder (sitelog-bookmarks.json), visible in Files under SiteLog. The log list is kept only for the open page. No account, no cloud, no analytics.")
+                            bullet("Bookmarks are saved in a small JSON file in the app's Documents folder (sitelog-bookmarks.json), visible in Files under SiteLog. The log list is kept in memory until you tap Clear or Home. No account, no cloud, no analytics.")
                         }
                     }
                     Card {
