@@ -1,0 +1,187 @@
+name: Build unsigned iOS IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 26.x
+        run: |
+          set -euo pipefail
+          ls -d /Applications/Xcode*.app || true
+          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -z "$XCODE" ]; then
+            echo "::error::No Xcode 26.x found on this runner"
+            exit 1
+          fi
+          echo "Using $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Build domain list
+        run: python3 samples/build_domains.py
+
+      - name: Check extension logic and domain list
+        run: |
+          set -euo pipefail
+          node --check SiteLog/Extension/Resources/content.js
+          node --check SiteLog/Extension/Resources/background.js
+          node --check SiteLog/Extension/Resources/popup.js
+          node --check SiteLog/Extension/Resources/logic.js
+          node samples/logic_test.js
+          python3 -c "import json; m=json.load(open('SiteLog/Extension/Resources/manifest.json')); assert m['manifest_version']==3; print('manifest ok', m['name'], m['version'])"
+
+      - name: Generate app icon and extension icons
+        run: |
+          set -euo pipefail
+          python3 samples/make_icon.py
+          git add SiteLog/Extension/Resources/images SiteLog/SiteLog/Assets.xcassets
+          if ! git diff --cached --quiet; then
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Add generated icons"
+            git push
+          fi
+
+      - name: Archive app with embedded Safari web extension
+        working-directory: SiteLog
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project SiteLog.xcodeproj \
+            -scheme SiteLog \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/SiteLog.xcarchive \
+            -derivedDataPath build/DerivedData \
+            MARKETING_VERSION="1.0.0" \
+            CURRENT_PROJECT_VERSION="1" \
+            ARCHS="arm64" \
+            ONLY_ACTIVE_ARCH=NO \
+            TARGETED_DEVICE_FAMILY="1" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            archive 2>&1 | tee xcodebuild.log | tail -140
+
+      - name: Show build result
+        if: always()
+        working-directory: SiteLog
+        run: |
+          grep -n -E "error:|fatal error:|BUILD FAILED|ARCHIVE FAILED|ARCHIVE SUCCEEDED" xcodebuild.log | head -160 || echo "no matching lines"
+          grep -E "error:" xcodebuild.log | head -40 | while IFS= read -r line; do
+            clean=$(printf '%s' "$line" | tr -d '\r' | cut -c1-900)
+            echo "::error::${clean}"
+          done
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP="SiteLog/build/SiteLog.xcarchive/Products/Applications/SiteLog.app"
+          APPEX="$APP/PlugIns/SiteLogExtension.appex"
+          if [ ! -d "$APP" ]; then
+            echo "App not found at $APP"
+            find SiteLog/build -maxdepth 6 -name "*.app" -o -name "*.appex" -o -name "*.xcarchive" || true
+            exit 1
+          fi
+          if [ ! -d "$APPEX" ]; then
+            echo "Extension not found at $APPEX"
+            find SiteLog/build -maxdepth 8 -name "*.appex" || true
+            exit 1
+          fi
+          echo "Extension bundle before packaging:"
+          ls -la "$APPEX"
+          if [ ! -f "$APPEX/Resources/manifest.json" ]; then
+            echo "Resources folder missing in appex; restoring from source"
+            mkdir -p "$APPEX/Resources"
+            cp -R SiteLog/Extension/Resources/. "$APPEX/Resources/"
+          fi
+          # Safari on iOS reads the web extension files from the appex Resources folder.
+          # A copy at the appex root keeps older Safari builds happy too.
+          for item in "$APPEX"/Resources/*; do
+            name=$(basename "$item")
+            if [ ! -e "$APPEX/$name" ]; then
+              cp -R "$item" "$APPEX/$name"
+            fi
+          done
+          rm -rf Payload SiteLog.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry SiteLog.ipa Payload/
+          echo "Bundle id:"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          echo "App version:"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist"
+          echo "Extension bundle id:"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APPEX/Info.plist"
+          echo "Extension point:"
+          /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$APPEX/Info.plist"
+          echo "Extension class:"
+          /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPrincipalClass' "$APPEX/Info.plist"
+          echo "Web resources:"
+          ls -1 "$APPEX/Resources" "$APPEX/Resources/images"
+          echo "Binary architectures:"
+          file "Payload/SiteLog.app/SiteLog"
+          lipo -archs "Payload/SiteLog.app/SiteLog" || true
+          file "Payload/SiteLog.app/PlugIns/SiteLogExtension.appex/SiteLogExtension"
+          lipo -archs "Payload/SiteLog.app/PlugIns/SiteLogExtension.appex/SiteLogExtension" || true
+          ls -lh SiteLog.ipa
+
+      - name: Verify unsigned IPA
+        run: |
+          set -euo pipefail
+          rm -rf verify && mkdir verify && cd verify
+          unzip -q ../SiteLog.ipa
+          APP="Payload/SiteLog.app"
+          APPEX="$APP/PlugIns/SiteLogExtension.appex"
+          test -f "$APP/Info.plist"
+          test -f "$APP/SiteLog"
+          test -f "$APPEX/Info.plist"
+          test -f "$APPEX/SiteLogExtension"
+          for file in manifest.json background.js content.js popup.html popup.css popup.js logic.js domains.js images/icon-48.png images/toolbar-32.png; do
+            test -f "$APPEX/Resources/$file" || { echo "Missing $APPEX/Resources/$file"; exit 1; }
+          done
+          test ! -d "$APP/_CodeSignature"
+          test ! -d "$APPEX/_CodeSignature"
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
+          EXT_BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APPEX/Info.plist")
+          EXT_POINT=$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$APPEX/Info.plist")
+          test "$BUNDLE_ID" = "com.frankie.sitelog"
+          test "$EXT_BUNDLE_ID" = "com.frankie.sitelog.Extension"
+          test "$EXT_POINT" = "com.apple.Safari.web-extension"
+          echo "Found bundle id: $BUNDLE_ID"
+          echo "Found extension: $EXT_BUNDLE_ID ($EXT_POINT)"
+          echo "IPA is valid and unsigned. Extension files:"
+          find "$APPEX" -maxdepth 2 -type f | sort
+          cd .. && rm -rf verify
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SiteLog-ipa
+          path: SiteLog.ipa
+          if-no-files-found: error
+
+      - name: Publish release ipa-1
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          NOTES="Unsigned SiteLog IPA for iOS 17+ (arm64) from run ${{ github.run_id }}. Safari web extension plus SwiftUI host app. Version 1.0.0 (build 1). Bundle id com.frankie.sitelog, extension com.frankie.sitelog.Extension. Lists ad and tracker requests and redirect and deep links for the current page, with popup counts, Clear and Export .txt. The host app shows the recent log from the App Group group.com.frankie.sitelog and exports it as .txt. Sign it yourself with your own certificate. To keep the shared recent log, sign both the app and the extension with the group.com.frankie.sitelog App Group entitlement."
+          if gh release view ipa-1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload ipa-1 SiteLog.ipa --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit ipa-1 --repo "$GITHUB_REPOSITORY" --title "ipa-1" --notes "$NOTES"
+          else
+            gh release create ipa-1 SiteLog.ipa --repo "$GITHUB_REPOSITORY" --title "ipa-1" --notes "$NOTES"
+          fi
