@@ -38,7 +38,7 @@ The file name is `sitelog-<site>-<date>-<time>.txt`. The share sheet opens with 
 
 ## Install
 
-SiteLog is not on the App Store. Get the unsigned IPA from the release `ipa-5` and sign it with your own certificate first. Then open the signed app on the iPhone.
+SiteLog is not on the App Store. Get the unsigned IPA from the release `1.3.0` and sign it with your own certificate first. Then open the signed app on the iPhone.
 
 1. Type a web address in the bar at the top (for example `example.com`) and tap Go.
 2. Browse normally. The bottom panel fills with ads, trackers, redirect links and app links for the current page.
@@ -117,7 +117,7 @@ samples/
 
 ## Build
 
-The GitHub Actions workflow `.github/workflows/build.yml` is named **Build unsigned iOS IPA**. It runs on `macos-15-intel`, selects Xcode 26.x, expands the domain list with `samples/build_domains.py`, checks the JavaScript and the domain list with Node, generates the app icon with `samples/make_icon.py` (and commits the PNGs to the repo when they are new), archives the app with `CODE_SIGNING_ALLOWED=NO`, packages an unsigned arm64 `SiteLog.ipa`, checks the bundle id and that there is one app target, no extension, no entitlements and no App Group inside the IPA, uploads the IPA as an artifact, and publishes it as the release **ipa-5**.
+The GitHub Actions workflow `.github/workflows/build.yml` is named **Build unsigned iOS IPA**. It runs on `macos-15-intel`, selects Xcode 26.x, expands the domain list with `samples/build_domains.py`, checks the JavaScript and the domain list with Node, generates the app icon with `samples/make_icon.py` (and commits the PNGs to the repo when they are new), archives the app with `CODE_SIGNING_ALLOWED=NO`, packages an unsigned arm64 `SiteLog.ipa`, checks the bundle id and that there is one app target, no extension, no entitlements and no App Group inside the IPA, uploads the IPA as an artifact, and publishes it as the release **1.3.0**.
 
 The PNG icons are not committed by hand; the workflow generates them on each run and keeps them in the repo after the first run. To build locally, run `python3 samples/make_icon.py` and `python3 samples/build_domains.py` once before you open the project in Xcode.
 
