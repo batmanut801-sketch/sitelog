@@ -1,12 +1,12 @@
 # SiteLog
 
-A small SwiftUI browser for iPhone that shows its own log. While you browse a normal website, SiteLog lists the third-party ad and tracker requests, the redirect links on the page, and the app deep links it finds for the current page. You can bookmark pages, clear the list and export it as a plain `.txt` file. Bookmarks stay on the iPhone in a small JSON file in the app's Documents folder.
+A small SwiftUI browser for iPhone that shows its own log. While you browse a normal website, SiteLog lists the third-party ad and tracker requests, the redirect links on the page, and the app deep links it finds for the current page. You can bookmark pages, clear the list and export it as a plain `.txt` file. Bookmarks and the log stay on the iPhone in small JSON files in the app's Documents folder.
 
 No accounts. No cloud. No analytics. No third-party dependencies. Everything stays on the iPhone.
 
 ## What it does
 
-1. **In-app browser** — SiteLog has its own browser (one `WKWebView`). The bar at the top has back, forward, home, reload, an address/search field, a star button, a bookmarks button, and an info button. Type a web address to open it over http or https. Type words to search (DuckDuckGo). The house button goes to the start page and clears the log.
+1. **In-app browser** — SiteLog has its own browser (one `WKWebView`). The bar at the top has back, forward, home, reload, an address/search field, a star button, a bookmarks button, and an info button. Type a web address to open it over http or https. Type words to search (DuckDuckGo). The house button goes to the start page and keeps the log.
 2. **Ads and trackers** — while a page loads, the app watches page requests whose host matches the bundled ad and tracker domain list: resource timing entries (`script`, `img`, `iframe`, `link`, `video`, `audio`, `source`, `object`, `embed`), element `src`/`srcset`/`href`/`data`/`poster`/`action` attributes seen by a `MutationObserver`, and `fetch`, `XMLHttpRequest` and `navigator.sendBeacon` calls made by page scripts. First-party requests to the same site are skipped.
 3. **Redirect and deep links** — the app reads the links on the page (and clicks on links) and reports links that take you somewhere else:
    - redirect wrappers such as `google.com/url?q=`, `l.facebook.com/l.php?u=`, `out.reddit.com`, `youtube.com/redirect`, `vk.com/away.php` and common link shorteners (`t.co`, `bit.ly` and similar)
@@ -34,16 +34,16 @@ The file name is `sitelog-<site>-<date>-<time>.txt`. The share sheet opens with 
 
 7. **Bookmarks** — the star button in the bar saves the page that is open now. When the page is already saved, the star is filled, and a tap removes the bookmark. Each bookmark keeps the page title from the web view (or the site host when the page has no title) and the address. The bookmarks button opens the bookmarks list: tap a row to open it in the browser, swipe left to delete it, or swipe right to rename it. **Delete All** in the list header removes all bookmarks. The start page also shows a small **Bookmarks** list under the address bar with your saved pages as tappable rows. The bookmarks list does not change the open page or its log. Opening a bookmark loads that page the same way as the address bar. Bookmarks are saved in `sitelog-bookmarks.json` in the app's Documents folder, so they stay on the phone between launches and are visible in the Files app under **SiteLog**. No iCloud, no new dependencies.
 
-8. **Log across pages** — the log is kept for the whole browsing session. Moving from page to page on the same site, or to another site, does not empty it. The log empties only when you tap **Clear** or **Home**. Each entry is tagged with the site where it was seen (the page host, for example `cnn.com`). New entries are added below the earlier ones. The list holds at most **400 entries**; when it is full, the oldest entry is dropped. **All** shows the whole log; **This site** shows only the entries from the site that is open now. The counts always cover the whole log.
+8. **Log across pages and app launches** — the log is kept when you move from page to page on the same site, when you go to another site, and when you close and open the app again. The log is saved in `sitelog-log.json` in the app's Documents folder (visible in Files under **SiteLog**). The log empties only when you tap **Clear**. Each entry is tagged with the site where it was seen (the page host, for example `cnn.com`). New entries are added below the earlier ones. The list holds at most **400 entries**; when it is full, the oldest entry is dropped. **All** shows the whole log; **This site** shows the entries from the website that is open now, including its subdomains (for example `example.com`, `www.example.com` and `m.example.com`). The counts always cover the whole log. Links that change the page without a full reload (for example `history.pushState`) update the address field, the page title and the site tag.
 
 ## Install
 
-SiteLog is not on the App Store. Get the unsigned IPA from the release `1.3.0` and sign it with your own certificate first. Then open the signed app on the iPhone.
+SiteLog is not on the App Store. Get the unsigned IPA from the release `1.3.1` and sign it with your own certificate first. Then open the signed app on the iPhone.
 
 1. Type a web address in the bar at the top (for example `example.com`) and tap Go.
 2. Browse normally. The bottom panel fills with ads, trackers, redirect links and app links for the current page.
 3. Tap the star to save the open page. Tap it again to remove the bookmark. Tap the bookmarks button to open the saved list: tap a row to open it, swipe left to delete it, or swipe right to rename it. The start page also shows your saved bookmarks.
-4. The log keeps entries from every page and every site you visit in the session. Tap **Clear** (or **Home**) to empty it.
+4. The log keeps entries from every page and every site you visit, and it is saved on the phone so it stays after the app closes. Tap **Clear** to empty it.
 5. Tap **Export .txt** to open the share sheet, then choose **Save to Files**.
 6. Tap the info button (the circle with an `i`) for the short **How it works** list and the support note.
 
@@ -51,10 +51,10 @@ SiteLog is not on the App Store. Get the unsigned IPA from the release `1.3.0` a
 
 - The app injects one script into the main frame of each page at document start. It is the bundled `domains.js`, `logic.js` and `capture.js` joined together. Entries are sent to the app with `webkit.messageHandlers.sitelog`.
 - Matching uses the same rules as `logic.js`: a host matches a domain on the list exactly or as a subdomain; the site's own registrable domain is skipped; IP addresses are not matched.
-- **Clear** empties the whole log. The same page and URL pair is not added again after it was cleared or after it left the list. A page load, commit or finish does not clear the list. The injected script only reports matches. The app owns the list.
+- **Clear** empties the whole log and the saved log file. The same page and URL pair is not added again after it was cleared or after it left the list. A page load, commit or finish does not clear the list, and **Home** does not clear it. The injected script reports matches and the open page address and title. The app owns the list.
 - The log is capped at **400 entries**; when it is full, the oldest entry is dropped. A page can have at most **2,500 anchors** read for redirect links per scan.
-- The log lives only in the app memory for the browsing session. Each entry is tagged with the page host where it was seen. The app stores no log file, uses no App Group and has no entitlements.
-- Bookmarks are the only thing the app writes: `sitelog-bookmarks.json` in the app's Documents folder. It holds a JSON list with `id`, `title`, `url` and `createdAt` for each bookmark. The Documents folder is shared (`UIFileSharingEnabled`), so the file is visible in the Files app under **SiteLog**. There is no iCloud sync.
+- The log is saved in `sitelog-log.json` in the app's Documents folder. Each entry is tagged with the page host where it was seen. The file is rewritten after each new entry and after **Clear**. The app uses no App Group and has no entitlements.
+- Bookmarks are saved in `sitelog-bookmarks.json` in the app's Documents folder. It holds a JSON list with `id`, `title`, `url` and `createdAt` for each bookmark. The log is saved in `sitelog-log.json` in the same folder. It holds a JSON list with `id`, `kind`, `url`, `destination` and `site` for each entry. The Documents folder is shared (`UIFileSharingEnabled`), so both files are visible in the Files app under **SiteLog**. There is no iCloud sync.
 
 ## Your own browser: what this can and cannot see
 
@@ -90,7 +90,7 @@ SiteLog/
   SiteLog/
     App/SiteLogApp.swift     SwiftUI app entry
     Browser/
-      BrowserModel.swift     browser state, current page, session log, counts, Clear, start page
+      BrowserModel.swift     browser state, current page, saved log, counts, Clear, start page
       BrowserView.swift      WKWebView wrapper, navigation delegate, deep link handling
       BookmarkStore.swift    bookmark model and JSON file in Documents (sitelog-bookmarks.json)
       Capture.swift          builds the injected script from the Web/ resources
@@ -117,7 +117,7 @@ samples/
 
 ## Build
 
-The GitHub Actions workflow `.github/workflows/build.yml` is named **Build unsigned iOS IPA**. It runs on `macos-15-intel`, selects Xcode 26.x, expands the domain list with `samples/build_domains.py`, checks the JavaScript and the domain list with Node, generates the app icon with `samples/make_icon.py` (and commits the PNGs to the repo when they are new), archives the app with `CODE_SIGNING_ALLOWED=NO`, packages an unsigned arm64 `SiteLog.ipa`, checks the bundle id and that there is one app target, no extension, no entitlements and no App Group inside the IPA, uploads the IPA as an artifact, and publishes it as the release **1.3.0**.
+The GitHub Actions workflow `.github/workflows/build.yml` is named **Build unsigned iOS IPA**. It runs on `macos-15-intel`, selects Xcode 26.x, expands the domain list with `samples/build_domains.py`, checks the JavaScript and the domain list with Node, generates the app icon with `samples/make_icon.py` (and commits the PNGs to the repo when they are new), archives the app with `CODE_SIGNING_ALLOWED=NO`, packages an unsigned arm64 `SiteLog.ipa`, checks the bundle id and that there is one app target, no extension, no entitlements and no App Group inside the IPA, uploads the IPA as an artifact, and publishes it as the release **1.3.1**.
 
 The PNG icons are not committed by hand; the workflow generates them on each run and keeps them in the repo after the first run. To build locally, run `python3 samples/make_icon.py` and `python3 samples/build_domains.py` once before you open the project in Xcode.
 
