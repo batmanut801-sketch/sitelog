@@ -13,8 +13,18 @@ private final class ScriptHandler: NSObject, WKScriptMessageHandler {
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == "sitelog" else { return }
         guard let body = message.body as? [String: Any],
-              let type = body["type"] as? String,
-              type == "entry",
+              let type = body["type"] as? String else {
+            return
+        }
+        if type == "page" {
+            let url = body["url"] as? String ?? ""
+            let title = body["title"] as? String ?? ""
+            DispatchQueue.main.async { [weak self] in
+                self?.model?.updatePage(url: url, title: title)
+            }
+            return
+        }
+        guard type == "entry",
               let kind = body["kind"] as? String,
               let url = body["url"] as? String else {
             return
