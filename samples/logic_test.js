@@ -62,6 +62,9 @@ const captureSource = fs.readFileSync(path.join(resources, "capture.js"), "utf8"
 checkTruthy("capture script posts to the app", captureSource.includes("messageHandlers.sitelog"));
 checkTruthy("capture script watches resource timing", captureSource.includes("getEntriesByType"));
 checkTruthy("capture script reads anchors", captureSource.includes("extractRedirect"));
+checkTruthy("capture script reports the open page", captureSource.includes("postPage") && captureSource.includes('type: "page"'));
+checkTruthy("capture script watches history changes", captureSource.includes("pushState") && captureSource.includes("replaceState") && captureSource.includes("popstate"));
+checkTruthy("capture script never resets the log", !captureSource.includes('type: "reset"') && !captureSource.includes("resetPage"));
 
 // Domain list. The repo copy holds the seeds; the build expands it to 2,500 ads and 1,500 trackers.
 checkTruthy("ad domains present (" + SL.AD_COUNT() + ")", SL.AD_COUNT() >= 90);
