@@ -249,9 +249,9 @@ struct ContentView: View {
 
     private var shownEntries: [LogEntry] {
         guard onlyThisSite else { return model.entries }
-        let host = model.pageHost
-        guard !host.isEmpty else { return model.entries }
-        return model.entries.filter { $0.site == host }
+        let site = SiteLogExport.site(of: model.pageHost)
+        guard !site.isEmpty else { return model.entries }
+        return model.entries.filter { SiteLogExport.site(of: $0.site) == site }
     }
 
     private func filterChip(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
@@ -510,9 +510,9 @@ struct InfoSheet: View {
                             bullet("SiteLog has its own small browser. Type a web address or a search word at the top.")
                             bullet("While you browse, it lists third-party ad and tracker requests, redirect links on the page, and app links.")
                             bullet("Each row shows the kind, the full URL, and the domain or destination it points to.")
-                            bullet("The log is kept for the whole browsing session, across pages and sites. Each row shows the site it was seen on. Clear or Home empties the list. Export .txt opens the share sheet: choose Save to Files.")
+                            bullet("The log is kept across pages, sites and app launches. Each row shows the site it was seen on. Clear empties the list. Export .txt opens the share sheet: choose Save to Files.")
                             bullet("The star saves the open page. The bookmarks button opens your saved pages: tap one to open it, swipe left to delete it, or swipe right to rename it.")
-                            bullet("Bookmarks are saved in a small JSON file in the app's Documents folder (sitelog-bookmarks.json), visible in Files under SiteLog. The log list is kept in memory until you tap Clear or Home. No account, no cloud, no analytics.")
+                            bullet("Bookmarks are saved in a small JSON file in the app's Documents folder (sitelog-bookmarks.json), visible in Files under SiteLog. The log list is saved there too (sitelog-log.json), so it stays after the app closes. No account, no cloud, no analytics.")
                         }
                     }
                     Card {
