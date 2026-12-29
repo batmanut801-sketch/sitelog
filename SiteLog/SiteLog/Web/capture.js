@@ -16,6 +16,8 @@
   var reportedLinks = {};
   var anchorsSeen = 0;
   var started = false;
+  var lastHref = "";
+  var lastTitle = "";
 
   var REQUEST_ATTRS = ["src", "href", "data-src", "data-original", "data-lazy-src", "poster", "data", "action"];
   var RESOURCE_TAGS = {
@@ -32,6 +34,20 @@
 
   function pageHost() {
     try { return location.hostname || ""; } catch (e) { return ""; }
+  }
+
+  // Tells the app the address and title of the open page. Also covers links that
+  // change the page without a full reload (history.pushState and similar).
+  function postPage() {
+    var href = "";
+    var title = "";
+    try { href = location.href || ""; } catch (e) { return; }
+    if (!/^https?:/i.test(href)) return;
+    try { title = document.title || ""; } catch (e) {}
+    if (href === lastHref && title === lastTitle) return;
+    lastHref = href;
+    lastTitle = title;
+    post({ type: "page", url: href, title: title });
   }
 
   function reportRequest(raw) {
@@ -152,6 +168,29 @@
     });
   }
 
+  function wrapHistory(name) {
+    try {
+      if (!window.history || typeof window.history[name] !== "function" || window.history[name].__sitelog) return;
+      var original = window.history[name];
+      var wrapped = function () {
+        var result = original.apply(this, arguments);
+        setTimeout(postPage, 0);
+        return result;
+      };
+      wrapped.__sitelog = true;
+      window.history[name] = wrapped;
+    } catch (e) {}
+  }
+
+  function hookHistory() {
+    wrapHistory("pushState");
+    wrapHistory("replaceState");
+    try {
+      window.addEventListener("popstate", function () { setTimeout(postPage, 0); });
+      window.addEventListener("hashchange", function () { setTimeout(postPage, 0); });
+    } catch (e) {}
+  }
+
   function watchDom() {
     var target = document.documentElement || document.body;
     if (!target || typeof MutationObserver === "undefined") return;
@@ -183,17 +222,21 @@
     if (started) return;
     started = true;
     hookNetwork();
+    hookHistory();
     watchDom();
     scanTiming();
     scanTree(document);
+    postPage();
     try {
       document.addEventListener("DOMContentLoaded", function () {
         scanTiming();
         scanTree(document);
+        postPage();
       });
       window.addEventListener("load", function () {
         scanTiming();
         scanTree(document);
+        postPage();
       });
       document.addEventListener("click", function (ev) {
         var el = ev.target;
@@ -208,6 +251,7 @@
       scanTiming();
       anchorsSeen = 0;
       scanTree(document);
+      postPage();
     }, 1500);
   }
 
