@@ -53,8 +53,8 @@ jobs:
           assert pbx.count('PRODUCT_BUNDLE_IDENTIFIER = com.frankie.sitelog;') == 2, 'bundle id must be com.frankie.sitelog'
           assert plist.get('UIFileSharingEnabled') is True, 'Documents folder must be visible in Files'
           assert plist.get('LSSupportsOpeningDocumentsInPlace') is True
-          assert 'MARKETING_VERSION = 1.3.0;' in pbx
-          assert 'CURRENT_PROJECT_VERSION = 5;' in pbx
+          assert 'MARKETING_VERSION = 1.3.1;' in pbx
+          assert 'CURRENT_PROJECT_VERSION = 6;' in pbx
           assert 'F1000000000000000000000E /* Web */' in pbx
           assert 'F1000000000000000000000A /* BookmarkStore.swift */' in pbx
           bookmark = open('SiteLog/SiteLog/Browser/BookmarkStore.swift').read()
@@ -64,13 +64,28 @@ jobs:
           model = open('SiteLog/SiteLog/Browser/BrowserModel.swift').read()
           view = open('SiteLog/SiteLog/Browser/BrowserView.swift').read()
           capture = open('SiteLog/SiteLog/Web/capture.js').read()
+          export = open('SiteLog/SiteLog/Browser/Export.swift').read()
+          content = open('SiteLog/SiteLog/Views/ContentView.swift').read()
           assert 'func resetPage' not in model, 'the log must not reset on page load'
           assert 'model.resetPage' not in view, 'the log must not reset on page load'
-          assert 'model.clear()' not in view, 'only Clear and Home empty the log'
+          assert 'model.clear()' not in view, 'only the Clear button empties the log'
           assert 'resetPage' not in capture and 'type: "reset"' not in capture, 'capture script must not reset the list'
           assert 'beginPage' in model and 'beginPage' in view, 'page load must only note the new page'
           assert 'site: String' in model, 'entries must carry the site host'
-          print('project ok: one app target, no extension, no entitlements, bookmarks file, session log')
+          assert 'sitelog-log.json' in model, 'log file name missing'
+          assert 'documentDirectory' in model, 'log must save in Documents'
+          assert 'NSUbiquitous' not in model and 'CloudKit' not in model, 'no iCloud'
+          assert 'func saveLog()' in model and 'func loadLog()' in model, 'log must save and load'
+          assert 'saveLog()' in model[model.index('func add('):model.index('func clear()')], 'new entries must be saved'
+          home = model[model.index('func loadHome()'):model.index('func submitAddress()')]
+          assert 'clear()' not in home, 'Home must not clear the log'
+          assert 'func updatePage' in model and 'updatePage' in view, 'page updates must reach the model'
+          assert 'type == "page"' in view, 'page messages must be handled'
+          assert 'postPage' in capture and 'type: "page"' in capture, 'capture script must report the open page'
+          assert 'pushState' in capture and 'replaceState' in capture, 'capture script must watch history changes'
+          assert 'static func site(of' in export, 'site helper missing'
+          assert 'SiteLogExport.site(of:' in content, 'This site filter must match the whole site'
+          print('project ok: one app target, no extension, no entitlements, bookmarks file, saved log')
           PY
 
       - name: Generate app icon
@@ -95,8 +110,8 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath build/SiteLog.xcarchive \
             -derivedDataPath build/DerivedData \
-            MARKETING_VERSION="1.3.0" \
-            CURRENT_PROJECT_VERSION="5" \
+            MARKETING_VERSION="1.3.1" \
+            CURRENT_PROJECT_VERSION="6" \
             ARCHS="arm64" \
             ONLY_ACTIVE_ARCH=NO \
             TARGETED_DEVICE_FAMILY="1" \
@@ -188,9 +203,11 @@ jobs:
           test ! -e "$APP/Web/manifest.json" || { echo "Safari extension manifest must not be in the IPA"; exit 1; }
           # Bookmarks file name is in the binary.
           strings "$APP/SiteLog" | grep -q "sitelog-bookmarks.json" || { echo "Bookmarks file name is not in the app binary"; exit 1; }
+          strings "$APP/SiteLog" | grep -q "sitelog-log.json" || { echo "Log file name is not in the app binary"; exit 1; }
+          grep -q 'type: "page"' "$APP/Web/capture.js" || { echo "Capture script is missing page updates"; exit 1; }
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep -qx "com.frankie.sitelog" || { echo "Bundle id is not com.frankie.sitelog"; exit 1; }
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist" | grep -qx "5" || { echo "Build number is not 5"; exit 1; }
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist" | grep -qx "1.3.0" || { echo "Version is not 1.3.0"; exit 1; }
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist" | grep -qx "6" || { echo "Build number is not 6"; exit 1; }
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist" | grep -qx "1.3.1" || { echo "Version is not 1.3.1"; exit 1; }
           /usr/libexec/PlistBuddy -c 'Print :UIFileSharingEnabled' "$APP/Info.plist" | grep -qx "true" || { echo "UIFileSharingEnabled is not true"; exit 1; }
           /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist" | grep -qx "17.0" || { echo "Minimum OS is not 17.0"; exit 1; }
           /usr/libexec/PlistBuddy -c 'Print :CFBundlePackageType' "$APP/Info.plist" | grep -qx "APPL" || { echo "Package type is not APPL"; exit 1; }
@@ -205,16 +222,16 @@ jobs:
           path: SiteLog.ipa
           if-no-files-found: error
 
-      - name: Publish release 1.3.0
+      - name: Publish release 1.3.1
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          NOTES="Unsigned SiteLog IPA for iOS 17+ (arm64) from run ${{ github.run_id }}. SiteLog is a single SwiftUI app with a small built-in browser (WKWebView). Version 1.3.0 (build 5). Bundle id com.frankie.sitelog. One app target, no extension, no App Group and no entitlements, so it signs with a normal certificate. While you browse, the app lists third-party ad and tracker requests, redirect links on the page, and app deep links for the current page, with Clear and Export .txt via the share sheet (Save to Files). Bookmarks: the star button saves or removes the open page, the bookmarks button opens the saved list (tap to open, swipe to delete, swipe the other way to rename, Delete All), the start page shows saved bookmarks, and bookmarks are saved in Documents/sitelog-bookmarks.json (visible in Files under SiteLog). New in this build: the log is kept for the whole browsing session. Page loads do not clear it; only Clear and Home do. Each entry is tagged with the site where it was seen, the list holds up to 400 entries and drops the oldest when full, and a small All / This site filter chip is on the panel (default All). Sign it yourself with your own certificate."
-          if gh release view 1.3.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload 1.3.0 SiteLog.ipa --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit 1.3.0 --repo "$GITHUB_REPOSITORY" --title "SiteLog 1.3.0 (5) (unsigned IPA)" --notes "$NOTES" --latest
+          NOTES="Unsigned SiteLog IPA for iOS 17+ (arm64) from run ${{ github.run_id }}. SiteLog is a single SwiftUI app with a small built-in browser (WKWebView). Version 1.3.1 (build 6). Bundle id com.frankie.sitelog. One app target, no extension, no App Group and no entitlements, so it signs with a normal certificate. While you browse, the app lists third-party ad and tracker requests, redirect links on the page, and app deep links for the current page, with Clear and Export .txt via the share sheet (Save to Files). Bookmarks: the star button saves or removes the open page, the bookmarks button opens the saved list (tap to open, swipe to delete, swipe the other way to rename, Delete All), the start page shows saved bookmarks, and bookmarks are saved in Documents/sitelog-bookmarks.json (visible in Files under SiteLog). New in this build: the log is saved in Documents/sitelog-log.json and loads again when the app opens, so entries stay across pages, sites and app launches. Only Clear empties the log; Home keeps it. The This site filter matches the whole website, including subdomains (www, m and the bare domain). Links that change the page without a full reload now update the address, title and site. Sign it yourself with your own certificate."
+          if gh release view 1.3.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload 1.3.1 SiteLog.ipa --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit 1.3.1 --repo "$GITHUB_REPOSITORY" --title "SiteLog 1.3.1 (6) (unsigned IPA)" --notes "$NOTES" --latest
           else
-            gh release create 1.3.0 SiteLog.ipa --repo "$GITHUB_REPOSITORY" --title "SiteLog 1.3.0 (5) (unsigned IPA)" --notes "$NOTES" --latest
+            gh release create 1.3.1 SiteLog.ipa --repo "$GITHUB_REPOSITORY" --title "SiteLog 1.3.1 (6) (unsigned IPA)" --notes "$NOTES" --latest
           fi
