@@ -2,17 +2,26 @@ import Foundation
 import WebKit
 
 /// One entry in the log for the current page.
-struct LogEntry: Identifiable, Equatable {
-    let id = UUID()
+struct LogEntry: Identifiable, Equatable, Codable {
+    let id: UUID
     let kind: String
     let url: String
     let destination: String
     let site: String
+
+    init(id: UUID = UUID(), kind: String, url: String, destination: String, site: String) {
+        self.id = id
+        self.kind = kind
+        self.url = url
+        self.destination = destination
+        self.site = site
+    }
 }
 
-/// Holds the browser state and the log for the current page.
+/// Holds the browser state and the saved log for the current page.
 final class BrowserModel: ObservableObject {
     static let maxEntries = 400
+    static let logFileName = "sitelog-log.json"
 
     @Published var entries: [LogEntry] = []
     @Published var pageURL: String = ""
@@ -25,9 +34,18 @@ final class BrowserModel: ObservableObject {
 
     weak var webView: WKWebView?
     private var seen = Set<String>()
+    private let logFileURL: URL
+    private let logQueue = DispatchQueue(label: "com.frankie.sitelog.log")
 
-    init(bookmarks: BookmarkStore = BookmarkStore()) {
+    init(bookmarks: BookmarkStore = BookmarkStore(), logFileURL: URL? = nil) {
         self.bookmarks = bookmarks
+        if let logFileURL {
+            self.logFileURL = logFileURL
+        } else {
+            let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            self.logFileURL = (docs ?? URL(fileURLWithPath: NSTemporaryDirectory())).appendingPathComponent(Self.logFileName)
+        }
+        loadLog()
     }
 
     let bookmarks: BookmarkStore
@@ -129,7 +147,7 @@ final class BrowserModel: ObservableObject {
         kind + "\t" + url + "\t" + destination + "\t" + site
     }
 
-    /// Adds one entry to the session log. Entries are tagged with the site of the open page.
+    /// Adds one entry to the saved log. Entries are tagged with the site of the open page.
     /// When the list is full, the oldest entry is dropped.
     func add(kind: String, url: String, destination: String) {
         guard kind == Kind.ad || kind == Kind.tracker || kind == Kind.redirect || kind == Kind.deeplink else { return }
@@ -143,18 +161,70 @@ final class BrowserModel: ObservableObject {
         }
         seen.insert(key)
         entries.append(LogEntry(kind: kind, url: url, destination: destination, site: site))
+        saveLog()
     }
 
-    /// Empties the whole log. Only Clear and Home call this.
+    /// Empties the whole log and the saved log file. Only the Clear button calls this.
     func clear() {
         entries = []
         seen = []
+        saveLog()
+    }
+
+    /// Saves the log in the app's Documents folder so it stays after the app closes.
+    private func saveLog() {
+        let snapshot = entries
+        let url = logFileURL
+        logQueue.async {
+            guard let data = try? JSONEncoder().encode(snapshot) else { return }
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    /// Loads the saved log and rebuilds the duplicate check.
+    private func loadLog() {
+        guard let data = try? Data(contentsOf: logFileURL), !data.isEmpty,
+              let saved = try? JSONDecoder().decode([LogEntry].self, from: data) else {
+            return
+        }
+        var kept: [LogEntry] = []
+        var keys = Set<String>()
+        for entry in saved {
+            guard entry.kind == Kind.ad || entry.kind == Kind.tracker || entry.kind == Kind.redirect || entry.kind == Kind.deeplink else { continue }
+            guard !entry.url.isEmpty else { continue }
+            let key = Self.key(kind: entry.kind, url: entry.url, destination: entry.destination, site: entry.site)
+            if keys.contains(key) { continue }
+            keys.insert(key)
+            kept.append(entry)
+        }
+        if kept.count > Self.maxEntries {
+            kept.removeFirst(kept.count - Self.maxEntries)
+        }
+        seen = Set(kept.map { Self.key(kind: $0.kind, url: $0.url, destination: $0.destination, site: $0.site) })
+        entries = kept
     }
 
     /// Notes a new page as it starts loading. The log is kept across pages.
     func beginPage(url: String) {
         pageURL = url
         pageTitle = ""
+    }
+
+    /// Notes the open page when the page script reports its address and title.
+    /// This also covers links that change the page without a full reload.
+    func updatePage(url: String, title: String) {
+        guard let scheme = URL(string: url)?.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return }
+        let previous = pageURL
+        isHome = false
+        if pageURL != url {
+            pageURL = url
+            pageTitle = title
+        } else if !title.isEmpty {
+            pageTitle = title
+        }
+        if addressText.isEmpty || addressText == previous {
+            addressText = url
+        }
     }
 
     /// Plain text export for the current page.
@@ -186,7 +256,6 @@ final class BrowserModel: ObservableObject {
 
     func loadHome() {
         isHome = true
-        clear()
         pageURL = ""
         pageTitle = ""
         addressText = ""
