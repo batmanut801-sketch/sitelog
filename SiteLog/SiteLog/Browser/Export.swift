@@ -15,6 +15,32 @@ enum SiteLogExport {
         return host
     }
 
+    private static let multiSuffixes: Set<String> = [
+        "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "net.uk", "ltd.uk", "plc.uk",
+        "co.jp", "ne.jp", "or.jp", "ac.jp", "go.jp", "ed.jp",
+        "com.au", "net.au", "org.au", "edu.au", "gov.au",
+        "co.nz", "net.nz", "org.nz", "co.za", "org.za",
+        "com.br", "net.br", "org.br", "com.mx", "com.ar", "com.co", "com.pe", "com.ve",
+        "com.tr", "com.sg", "com.my", "com.hk", "com.tw", "com.cn", "net.cn", "org.cn", "gov.cn",
+        "co.kr", "or.kr", "co.in", "net.in", "org.in", "co.id", "co.th", "co.il", "com.ua",
+        "com.vn", "com.ph", "com.pk", "com.eg", "com.sa", "com.ng", "co.ke", "com.pl", "com.es"
+    ]
+
+    /// Site for a host, close to the registrable domain: "a.b.example.co.uk" -> "example.co.uk".
+    static func site(of host: String) -> String {
+        let clean = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        if clean.isEmpty { return "" }
+        if clean.contains(":") { return clean }
+        let parts = clean.split(separator: ".").map { String($0) }
+        if parts.count <= 2 { return clean }
+        if parts.count == 4, parts.allSatisfy({ UInt8($0) != nil }) { return clean }
+        let lastTwo = parts[parts.count - 2] + "." + parts[parts.count - 1]
+        if multiSuffixes.contains(lastTwo) {
+            return parts.suffix(3).joined(separator: ".")
+        }
+        return lastTwo
+    }
+
     static func isoString(_ date: Date) -> String {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
